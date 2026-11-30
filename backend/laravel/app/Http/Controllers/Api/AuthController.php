@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\AdminRegistrationLock;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    public function __construct(private readonly AdminRegistrationLock $adminLock) {}
+
     // Administrator account initialization
     public function registerAdmin(Request $request)
     {
@@ -35,12 +39,44 @@ if (
             'password' => 'required|string|min:8',
         ]);
 
-        $user = User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-            'role' => 'administrateur',
-        ]);
+        // Verrou nommé MySQL : `SELECT ... FOR UPDATE` ne protège pas d'une
+        // création concurrente puisque, sans administrateur existant, il ne
+        // verrouille aucune ligne. GET_LOCK() est porté par la session MySQL,
+        // donc partagé par tous les processus : les deux requêtes sont
+        // strictement sérialisées.
+        $connection = DB::connection();
+
+        if (! $this->adminLock->acquire($connection)) {
+            return response()->json([
+                'message' => 'Administrator initialization is already in progress. Please retry.'
+            ], 409);
+        }
+
+        try {
+            // Contrôle refait sous verrou et création dans une transaction
+            // exécutée sur la même connexion que le verrou.
+            $user = $connection->transaction(function () use ($validated) {
+                if (User::query()->where('role', 'administrateur')->exists()) {
+                    return null;
+                }
+
+                return User::create([
+                    'name' => $validated['name'],
+                    'email' => $validated['email'],
+                    'password' => Hash::make($validated['password']),
+                    'role' => 'administrateur',
+                ]);
+            });
+        } finally {
+            // Libération systématique : succès, refus, validation ou erreur SQL.
+            $this->adminLock->release($connection);
+        }
+
+        if (! $user) {
+            return response()->json([
+                'message' => 'Administrator already exists.'
+            ], 403);
+        }
 
         return response()->json([
             'message' => 'Administrator created successfully.',
@@ -52,16 +88,12 @@ if (
 // Create a Gestionnaire account
 public function registerManager(Request $request)
 {
-    if ($request->user()->role !== 'administrateur') {
-    return response()->json([
-        'message' => 'Forbidden. Only administrators can create managers.'
-    ], 403);
-}
-    if ($request->user()->role !== 'administrateur') {
-    return response()->json([
-        'message' => 'Forbidden. Only administrators can create managers.'
-    ], 403);
-}
+    if (! $request->user() || $request->user()->role !== 'administrateur') {
+        return response()->json([
+            'message' => 'Forbidden. Only administrators can create managers.'
+        ], 403);
+    }
+
     $validated = $request->validate([
         'name' => 'required|string|max:255',
         'email' => 'required|email|unique:users,email',

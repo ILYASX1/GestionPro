@@ -64,6 +64,8 @@ Accept: application/json
 Rôles : `administrateur` et `gestionnaire` (colonne `users.role`).
 Le rôle et l'identifiant du propriétaire sont **toujours** lus depuis le token,
 jamais depuis la requête.
+Les endpoints publics de connexion et d'initialisation administrateur sont
+limités à cinq tentatives par minute et par couple adresse IP / e-mail.
 
 Exemple de connexion :
 
@@ -227,6 +229,13 @@ La conversion est transactionnelle (verrou pessimiste sur le devis) : elle crée
 la facture (`numero` `FAC-AAAA-00001`), copie les lignes, reprend le montant du
 devis et passe le devis à `Converti`. Une double conversion renvoie `422`.
 
+La génération des numéros `DEV-AAAA-00001` et `FAC-AAAA-00001` est protégée
+par un verrou nommé MySQL maintenu jusqu'à l'insertion du document ; deux
+requêtes concurrentes ne peuvent donc pas réserver le même numéro. La contrainte
+unique de la base reste une seconde protection. Les tests SQLite vérifient le
+format et l'unicité séquentielle, mais ne peuvent pas reproduire ce verrou
+multi-connexion MySQL.
+
 Statuts facture : `En attente`, `Partiellement payée`, `Payée`, `Annulée`.
 
 - `Partiellement payée` et `Payée` sont calculés à partir des paiements, jamais
@@ -303,6 +312,21 @@ solde restant est supérieur à 0 (422 sinon).
 Filtres : `lue` (`0`/`1`), `non_lues=1`, `per_page`. Toute notification d'un
 autre utilisateur renvoie 403.
 
+Les notifications sont créées automatiquement pour chaque paiement enregistré,
+pour une facture devenue intégralement payée, et par le planificateur pour les
+factures proches de leur échéance (7 jours) ou en retard. Chaque événement a
+une clé de déduplication stockée en base : relancer la commande ne crée pas de
+doublon.
+
+```bash
+php artisan gestionpro:generate-invoice-notifications
+php artisan schedule:work
+```
+
+En production, faites exécuter `php artisan schedule:run` chaque minute par le
+planificateur système. La tâche est quotidienne et protégée contre les
+recouvrements dans une même instance.
+
 ### 3.8 Tableau de bord — `dashboard`
 
 `GET /api/dashboard/stats` retourne des statistiques calculées sur les données
@@ -358,7 +382,8 @@ app/
   Http/Middleware/            EnsureUserHasRole (rôle:administrateur)
   Models/                     Modèles Eloquent et relations existants
   Services/                   DevisService, FactureService, PaiementService,
-                              DashboardService, NumeroService
+                              NotificationGenerationService, DashboardService,
+                              NumeroService
   Support/                    Statuts (valeurs métier), Money (bcmath)
 routes/api.php                Toutes les routes /api
 tests/Feature/                Tests fonctionnels (80 tests, 364 assertions)
@@ -374,5 +399,7 @@ tests/Feature/                Tests fonctionnels (80 tests, 364 assertions)
   `deleted_at` : leurs suppressions sont physiques, encadrées par les règles
   métier (facture convertie non supprimable, etc.).
 - `clients` et `produits` utilisent le soft delete existant.
-- Aucune nouvelle migration n'a été nécessaire : le schéma existant couvre
-  l'ensemble des besoins de l'étape 7.4.
+- La migration `add_invoice_notification_identity_to_notifications_table` ajoute
+  les clés métier nécessaires à la déduplication des notifications. Elle est
+  additive, préserve les notifications existantes et doit être appliquée avec
+  `php artisan migrate`.

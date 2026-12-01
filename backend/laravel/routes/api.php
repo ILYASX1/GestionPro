@@ -13,8 +13,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // Routes publiques
-Route::post('/register-admin', [AuthController::class, 'registerAdmin']);
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/register-admin', [AuthController::class, 'registerAdmin'])->middleware('throttle:auth');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth');
 
 // Routes protégées (Laravel Sanctum)
 Route::middleware('auth:sanctum')->group(function () {

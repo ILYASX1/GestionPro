@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 class PaiementService
 {
+    public function __construct(private readonly NotificationGenerationService $notifications) {}
+
     /**
      * Somme des paiements enregistrés pour une facture.
      */
@@ -52,6 +54,7 @@ class PaiementService
 
             $this->ensureFacturePayable($facture);
             $this->ensureMontantDansSolde($montant, $this->montantRestant($facture));
+            $etaitPayee = $facture->statut === Statuts::FACTURE_PAYEE;
 
             $paiement = Paiement::create([
                 'facture_id' => $facture->id,
@@ -60,6 +63,8 @@ class PaiementService
             ]);
 
             $this->recalculerStatut($facture);
+            $this->notifications->paiementRecu($paiement->load('facture'));
+            $this->gererFacturePayee($facture, $etaitPayee);
 
             return $paiement->load('facture');
         });
@@ -81,6 +86,7 @@ class PaiementService
                 $montant,
                 $this->montantRestant($facture, $paiement->id)
             );
+            $etaitPayee = $facture->statut === Statuts::FACTURE_PAYEE;
 
             $paiement->update([
                 ...$this->normaliser($data),
@@ -88,6 +94,7 @@ class PaiementService
             ]);
 
             $this->recalculerStatut($facture);
+            $this->gererFacturePayee($facture, $etaitPayee);
 
             return $paiement->fresh('facture');
         });
@@ -186,6 +193,19 @@ class PaiementService
             throw ValidationException::withMessages([
                 'montant' => ["Le montant dépasse le solde restant dû ($restant)."],
             ]);
+        }
+    }
+
+    private function gererFacturePayee(Facture $facture, bool $etaitPayee): void
+    {
+        $facture->refresh();
+
+        if (! $etaitPayee && $facture->statut === Statuts::FACTURE_PAYEE) {
+            $facture->relances()
+                ->where('statut', Statuts::RELANCE_EN_ATTENTE)
+                ->update(['statut' => Statuts::RELANCE_ANNULEE]);
+
+            $this->notifications->facturePayee($facture);
         }
     }
 

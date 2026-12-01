@@ -15,6 +15,7 @@ use App\Support\Statuts;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class RelanceController extends Controller
@@ -85,7 +86,20 @@ class RelanceController extends Controller
 
     public function update(UpdateRelanceRequest $request, Relance $relance): RelanceResource
     {
-        $relance->update($request->validated());
+        $data = $request->validated();
+
+        $relance = DB::transaction(function () use ($relance, $data) {
+            $facture = Facture::query()->whereKey($relance->facture_id)->lockForUpdate()->firstOrFail();
+            $relance = Relance::query()->whereKey($relance->id)->lockForUpdate()->firstOrFail();
+
+            if (array_key_exists('statut', $data)) {
+                $this->ensureStatutModifiable($facture, $relance, $data['statut']);
+            }
+
+            $relance->update($data);
+
+            return $relance;
+        });
 
         return new RelanceResource($relance->load('facture.client'));
     }
@@ -107,5 +121,28 @@ class RelanceController extends Controller
             403,
             "Vous n'avez pas accès à cette relance."
         );
+    }
+
+    private function ensureStatutModifiable(Facture $facture, Relance $relance, string $statut): void
+    {
+        if ($facture->statut === Statuts::FACTURE_ANNULEE) {
+            throw ValidationException::withMessages([
+                'facture_id' => ['Une relance liée à une facture annulée ne peut pas être réactivée.'],
+            ]);
+        }
+
+        if (! Money::gt($this->paiementService->montantRestant($facture), '0.00')) {
+            throw ValidationException::withMessages([
+                'facture_id' => ['Une relance liée à une facture entièrement réglée ne peut pas être réactivée.'],
+            ]);
+        }
+
+        $transitions = Statuts::transitionsRelance()[$relance->statut] ?? [];
+
+        if (! in_array($statut, $transitions, true)) {
+            throw ValidationException::withMessages([
+                'statut' => ["Transition de statut invalide : de \"{$relance->statut}\" vers \"$statut\"."],
+            ]);
+        }
     }
 }

@@ -26,14 +26,16 @@ class DevisService
         [$lignes, $total] = $this->buildLignes($data['details'], $user);
 
         return DB::transaction(function () use ($user, $data, $client, $lignes, $total) {
-            $devis = Devis::create([
-                'user_id' => $user->id,
-                'client_id' => $client->id,
-                'numero' => $this->numeros->devis(),
-                'date' => $data['date'],
-                'montant' => $total,
-                'statut' => $data['statut'] ?? Statuts::DEVIS_EN_ATTENTE,
-            ]);
+            $devis = $this->numeros->withDevisNumero(function (string $numero) use ($user, $data, $client, $total) {
+                return Devis::create([
+                    'user_id' => $user->id,
+                    'client_id' => $client->id,
+                    'numero' => $numero,
+                    'date' => $data['date'],
+                    'montant' => $total,
+                    'statut' => $data['statut'] ?? Statuts::DEVIS_EN_ATTENTE,
+                ]);
+            });
 
             $devis->details()->createMany($lignes);
 

@@ -42,17 +42,19 @@ class FactureService
         $this->ensureEcheance($data['date_emission'], $data['date_echeance']);
 
         return DB::transaction(function () use ($user, $data, $client, $lignes, $total) {
-            $facture = Facture::create([
-                ...$this->snapshotClient($client),
-                'user_id' => $user->id,
-                'client_id' => $client->id,
-                'devis_id' => null,
-                'numero' => $this->numeros->facture(),
-                'date_emission' => $data['date_emission'],
-                'date_echeance' => $data['date_echeance'],
-                'montant' => $total,
-                'statut' => Statuts::FACTURE_EN_ATTENTE,
-            ]);
+            $facture = $this->numeros->withFactureNumero(function (string $numero) use ($user, $data, $client, $total) {
+                return Facture::create([
+                    ...$this->snapshotClient($client),
+                    'user_id' => $user->id,
+                    'client_id' => $client->id,
+                    'devis_id' => null,
+                    'numero' => $numero,
+                    'date_emission' => $data['date_emission'],
+                    'date_echeance' => $data['date_echeance'],
+                    'montant' => $total,
+                    'statut' => Statuts::FACTURE_EN_ATTENTE,
+                ]);
+            });
 
             $facture->details()->createMany($lignes);
 
@@ -116,17 +118,19 @@ class FactureService
                 ]);
             }
 
-            $facture = Facture::create([
-                ...$this->snapshotClient($client),
-                'user_id' => $user->id,
-                'client_id' => $client->id,
-                'devis_id' => $devis->id,
-                'numero' => $this->numeros->facture(),
-                'date_emission' => $dateEmission,
-                'date_echeance' => $dateEcheance,
-                'montant' => Money::of($devis->montant),
-                'statut' => Statuts::FACTURE_EN_ATTENTE,
-            ]);
+            $facture = $this->numeros->withFactureNumero(function (string $numero) use ($user, $devis, $client, $dateEmission, $dateEcheance) {
+                return Facture::create([
+                    ...$this->snapshotClient($client),
+                    'user_id' => $user->id,
+                    'client_id' => $client->id,
+                    'devis_id' => $devis->id,
+                    'numero' => $numero,
+                    'date_emission' => $dateEmission,
+                    'date_echeance' => $dateEcheance,
+                    'montant' => Money::of($devis->montant),
+                    'statut' => Statuts::FACTURE_EN_ATTENTE,
+                ]);
+            });
 
             $facture->details()->createMany($lignes);
 

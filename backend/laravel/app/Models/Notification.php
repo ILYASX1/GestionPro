@@ -10,6 +10,9 @@ class Notification extends Model
     protected $fillable = [
         'user_id',
         'client_id',
+        'facture_id',
+        'type',
+        'deduplication_key',
         'titre',
         'message',
         'lue',
@@ -30,5 +33,10 @@ class Notification extends Model
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    public function facture(): BelongsTo
+    {
+        return $this->belongsTo(Facture::class);
     }
 }

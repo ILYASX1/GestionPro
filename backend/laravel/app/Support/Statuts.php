@@ -12,22 +12,33 @@ final class Statuts
 {
     // Devis
     public const DEVIS_EN_ATTENTE = 'En attente';
+
     public const DEVIS_ENVOYE = 'Envoyé';
+
     public const DEVIS_ACCEPTE = 'Accepté';
+
     public const DEVIS_REFUSE = 'Refusé';
+
     public const DEVIS_ANNULE = 'Annulé';
+
     public const DEVIS_CONVERTI = 'Converti';
 
     // Factures
     public const FACTURE_EN_ATTENTE = 'En attente';
+
     public const FACTURE_PARTIELLE = 'Partiellement payée';
+
     public const FACTURE_PAYEE = 'Payée';
+
     public const FACTURE_ANNULEE = 'Annulée';
 
     // Relances
     public const RELANCE_EN_ATTENTE = 'En attente';
+
     public const RELANCE_ENVOYEE = 'Envoyée';
+
     public const RELANCE_TRAITEE = 'Traitée';
+
     public const RELANCE_ANNULEE = 'Annulée';
 
     public const MODES_PAIEMENT = ['Espèces', 'Virement', 'Carte bancaire', 'Chèque'];
@@ -89,6 +100,19 @@ final class Statuts
             self::RELANCE_ENVOYEE,
             self::RELANCE_TRAITEE,
             self::RELANCE_ANNULEE,
+        ];
+    }
+
+    /**
+     * @return array<string, array<int, string>>
+     */
+    public static function transitionsRelance(): array
+    {
+        return [
+            self::RELANCE_EN_ATTENTE => [self::RELANCE_ENVOYEE, self::RELANCE_TRAITEE, self::RELANCE_ANNULEE],
+            self::RELANCE_ENVOYEE => [self::RELANCE_TRAITEE, self::RELANCE_ANNULEE],
+            self::RELANCE_TRAITEE => [],
+            self::RELANCE_ANNULEE => [],
         ];
     }
 }

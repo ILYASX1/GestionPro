@@ -6,6 +6,7 @@ function Inscription({ allerConnexion, inscrire }) {
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [cleInitialisation, setCleInitialisation] = useState("");
 
   function gererInscription(e) {
     e.preventDefault();
@@ -15,15 +16,16 @@ function Inscription({ allerConnexion, inscrire }) {
       return;
     }
 
-    if (motDePasse.length < 6) {
-      alert("Le mot de passe doit contenir au moins 6 caractères.");
+    if (motDePasse.length < 8) {
+      alert("Le mot de passe doit contenir au moins 8 caractères.");
       return;
     }
-
+    
     inscrire({
       nom: nom.trim(),
       email: email.trim(),
-      motDePasse: motDePasse,
+      motDePasse,
+      cleInitialisation,
     });
   }
 
@@ -37,6 +39,19 @@ function Inscription({ allerConnexion, inscrire }) {
 
         <h2>Créer l'Administrateur</h2>
 
+        <label htmlFor="cleInitialisation">
+          Clé d'initialisation
+        </label>
+        <input
+          id="cleInitialisation"
+          type="password"
+          placeholder="Clé fournie par l'administrateur système"
+          value={cleInitialisation}
+          onChange={(e) => setCleInitialisation(e.target.value)}
+          autoComplete="off"
+          required
+        />
+        
         <form className="formulaire" onSubmit={gererInscription}>
           <label htmlFor="nom">Nom complet</label>
           <input
@@ -64,11 +79,11 @@ function Inscription({ allerConnexion, inscrire }) {
           <input
             id="motDePasse"
             type="password"
-            placeholder="6 caractères minimum"
+            placeholder="8 caractères minimum"
             value={motDePasse}
             onChange={(e) => setMotDePasse(e.target.value)}
             autoComplete="new-password"
-            minLength={6}
+            minLength={8}
             required
           />
 

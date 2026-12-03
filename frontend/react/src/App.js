@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
+import {
+  apiRequest,
+  enregistrerToken,
+  supprimerToken,
+} from "./services/api";
+
 import Menu from "./components/Menu";
 import Connexion from "./pages/Connexion";
 import Inscription from "./pages/Inscription";
@@ -88,6 +94,50 @@ function App() {
 
   const [pageAuth, setPageAuth] = useState("Connexion");
   const [utilisateurConnecte, setUtilisateurConnecte] = useState(null);
+  const [verificationSession, setVerificationSession] = useState(true);
+
+  useEffect(() => {
+    const token = localStorage.getItem("gestionpro_token");
+
+    if (!token) {
+      setVerificationSession(false);
+      return;
+    }
+
+    let actif = true;
+
+    async function restaurerSession() {
+      try {
+        const data = await apiRequest("/user");
+
+        if (!actif) return;
+
+        setUtilisateurConnecte({
+          id: data.id,
+          nom: data.name,
+          email: data.email,
+          role: data.role,
+        });
+      } catch (error) {
+        supprimerToken();
+
+        if (actif) {
+          setUtilisateurConnecte(null);
+        }
+      } finally {
+        if (actif) {
+          setVerificationSession(false);
+        }
+      }
+    }
+
+    restaurerSession();
+
+    return () => {
+      actif = false;
+    };
+  }, []);
+
 
   const [comptes, setComptes] = useState(() => {
     try {
@@ -260,15 +310,13 @@ function App() {
 
   // Le rôle est relu depuis la liste des comptes : si le compte connecté
   // n'existe plus, aucun droit n'est accordé.
-  const compteConnecte = utilisateurConnecte
-    ? comptes.find((compte) => compte.id === utilisateurConnecte.id)
-    : null;
+const compteConnecte = utilisateurConnecte;
 
-  const estAdministrateur =
-    compteConnecte?.role === "administrateur";
+const estAdministrateur =
+  compteConnecte?.role === "administrateur";
 
-  const estGestionnaire =
-    compteConnecte?.role === "gestionnaire";
+const estGestionnaire =
+  compteConnecte?.role === "gestionnaire";
 
   // DONNÉES VISIBLES SELON LE RÔLE
 
@@ -315,74 +363,76 @@ function App() {
 
     // AUTHENTIFICATION
 
-  function inscrire(nouveauCompte) {
-    if (administrateurExiste) {
-      alert("La création du premier compte est déjà terminée.");
+
+  async function inscrire(nouveauCompte) {
+    try {
+      await apiRequest("/register-admin", {
+        method: "POST",
+        headers: {
+          "X-Admin-Setup-Key": nouveauCompte.cleInitialisation,
+        },
+        body: JSON.stringify({
+          name: nouveauCompte.nom.trim(),
+          email: nouveauCompte.email.trim().toLowerCase(),
+          password: nouveauCompte.motDePasse,
+        }),
+      });
+
+      alert(
+        "Compte administrateur créé avec succès. Vous pouvez maintenant vous connecter."
+      );
+
       setPageAuth("Connexion");
-      return;
+    } catch (error) {
+      alert(error.message || "Erreur lors de la création du compte.");
     }
-
-    const emailNormalise = nouveauCompte.email
-      .trim()
-      .toLowerCase();
-
-    const emailExiste = comptes.some(
-      (compte) => compte.email.toLowerCase() === emailNormalise
-    );
-
-    if (emailExiste) {
-      alert("Cette adresse email possède déjà un compte.");
-      return;
-    }
-
-    const compteInitial = {
-      id: Date.now(),
-      ...nouveauCompte,
-      email: emailNormalise,
-      role: "administrateur",
-    };
-
-    setComptes((anciensComptes) => [
-      ...anciensComptes,
-      compteInitial,
-    ]);
-
-    alert(
-      "Compte Administrateur créé avec succès. Vous pouvez maintenant vous connecter."
-    );
-
-    setPageAuth("Connexion");
   }
 
-  function connecter(informations) {
-    const compte = comptes.find(
-      (item) =>
-        item.email.toLowerCase() ===
-          informations.email.trim().toLowerCase() &&
-        item.motDePasse === informations.motDePasse
-    );
 
-    if (!compte) {
-      alert("Email ou mot de passe incorrect.");
-      return;
+
+  async function connecter(informations) {
+    try {
+      const data = await apiRequest("/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: informations.email.trim().toLowerCase(),
+          password: informations.motDePasse,
+        }),
+      });
+
+      enregistrerToken(data.token);
+
+      setUtilisateurConnecte({
+        id: data.user.id,
+        nom: data.user.name,
+        email: data.user.email,
+        role: data.user.role,
+      });
+
+      setPageActive("Accueil");
+    } catch (error) {
+      alert(error.message || "Erreur lors de la connexion.");
     }
-
-    setUtilisateurConnecte({
-      id: compte.id,
-      nom: compte.nom,
-      email: compte.email,
-      role: compte.role,
-    });
-
-    setPageActive("Accueil");
   }
 
-  function deconnecter() {
-    setToast(null);
-    setUtilisateurConnecte(null);
-    setPageAuth("Connexion");
-    setPageActive("Accueil");
+
+
+  async function deconnecter() {
+    try {
+      await apiRequest("/logout", {
+        method: "POST",
+      });
+    } catch (error) {
+      console.error("Erreur lors de la déconnexion :", error);
+    } finally {
+      supprimerToken();
+      setToast(null);
+      setUtilisateurConnecte(null);
+      setPageAuth("Connexion");
+      setPageActive("Accueil");
+    }
   }
+
 
   // GESTION DES GESTIONNAIRES
 
@@ -573,6 +623,7 @@ function App() {
   // MODIFICATION DU COMPTE PERSONNEL
 
   function modifierMonCompte(donnees) {
+    
     if (!utilisateurConnecte) {
       alert("Vous devez être connecté pour modifier votre compte.");
       return false;
@@ -1436,6 +1487,16 @@ function App() {
 
   // CONNEXION ET INSCRIPTION
 
+      if (verificationSession) {
+      return (
+        <div className="application">
+          <main className="contenu">
+            <p>Vérification de votre session...</p>
+          </main>
+        </div>
+      );
+    }
+    
     if (!utilisateurConnecte) {
     return (
       <div className="application">

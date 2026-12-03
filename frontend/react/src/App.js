@@ -12,7 +12,6 @@ import Inscription from "./pages/Inscription";
 import MonCompte from "./pages/MonCompte";
 
 import {
-  clientsInitiaux,
   facturesInitiales,
   devisInitiaux,
   paiementsInitiaux,
@@ -86,15 +85,45 @@ function migrerComptes(comptesStockes) {
 function App() {
   const [pageActive, setPageActive] = useState("Accueil");
 
-  const [clients, setClients] = useState(clientsInitiaux);
+  const [clients, setClients] = useState([]);
   const [factures, setFactures] = useState(facturesInitiales);
   const [devis, setDevis] = useState(devisInitiaux);
   const [paiements, setPaiements] = useState(paiementsInitiaux);
   const [produits, setProduits] = useState(produitsInitiaux);
+  const [gestionnaires, setGestionnaires] = useState([]);
+
+  
 
   const [pageAuth, setPageAuth] = useState("Connexion");
   const [utilisateurConnecte, setUtilisateurConnecte] = useState(null);
   const [verificationSession, setVerificationSession] = useState(true);
+
+  useEffect(() => {
+  if (
+    !utilisateurConnecte ||
+    utilisateurConnecte.role !== "administrateur"
+  ) {
+    setGestionnaires([]);
+    return;
+  }
+
+  async function chargerGestionnaires() {
+    try {
+      const data = await apiRequest("/managers");
+
+      setGestionnaires(
+        data.managers.map((manager) => ({
+          ...manager,
+          nom: manager.name,
+        }))
+      );
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  chargerGestionnaires();
+}, [utilisateurConnecte]);
 
   useEffect(() => {
     const token = localStorage.getItem("gestionpro_token");
@@ -137,6 +166,28 @@ function App() {
       actif = false;
     };
   }, []);
+
+useEffect(() => {
+  if (!utilisateurConnecte) return;
+
+  async function chargerClients() {
+    try {
+      const response = await apiRequest("/clients");
+
+      setClients(
+        response.data.map((client) => ({
+          ...client,
+          gestionnaireId: client.user_id,
+          nom: client.nom_complet || client.nom,
+        }))
+      );
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  chargerClients();
+}, [utilisateurConnecte]);
 
 
   const [comptes, setComptes] = useState(() => {
@@ -436,112 +487,83 @@ const estGestionnaire =
 
   // GESTION DES GESTIONNAIRES
 
-  function ajouterAdministrateur(nouveauCompte) {
-    if (!estAdministrateur) {
-      alert("Accès non autorisé.");
-      return;
-    }
-
-    const emailNormalise = nouveauCompte.email
-      .trim()
-      .toLowerCase();
-
-    const emailExiste = comptes.some(
-      (compte) => compte.email.toLowerCase() === emailNormalise
-    );
-
-    if (emailExiste) {
-      alert("Cette adresse email est déjà utilisée.");
-      return;
-    }
-
-    if (!nouveauCompte.nom || !nouveauCompte.nom.trim()) {
-      alert("Le nom du gestionnaire est obligatoire.");
-      return;
-    }
-
-    if (nouveauCompte.motDePasse.length < 6) {
-      alert("Le mot de passe doit contenir au moins 6 caractères.");
-      return;
-    }
-
-    const nouvelAdministrateur = {
-      id: Date.now(),
-      nom: nouveauCompte.nom.trim(),
-      email: emailNormalise,
-      motDePasse: nouveauCompte.motDePasse,
-      role: "gestionnaire",
-    };
-
-    setComptes((anciensComptes) => [
-      ...anciensComptes,
-      nouvelAdministrateur,
-    ]);
-
-    alert("Le compte gestionnaire a été créé avec succès.");
+async function ajouterAdministrateur(nouveauCompte) {
+  if (!estAdministrateur) {
+    alert("Accès non autorisé.");
+    return;
   }
 
-  function modifierAdministrateur(id, donnees) {
+  if (!nouveauCompte.nom?.trim()) {
+    alert("Le nom du gestionnaire est obligatoire.");
+    return;
+  }
+
+  if (nouveauCompte.motDePasse.length < 8) {
+    alert("Le mot de passe doit contenir au moins 8 caractères.");
+    return;
+  }
+
+  try {
+    await apiRequest("/register-manager", {
+      method: "POST",
+      body: JSON.stringify({
+        name: nouveauCompte.nom.trim(),
+        email: nouveauCompte.email.trim().toLowerCase(),
+        password: nouveauCompte.motDePasse,
+      }),
+    });
+
+    const result = await apiRequest("/managers");
+
+    setGestionnaires(
+      result.managers.map((manager) => ({
+        ...manager,
+        nom: manager.name,
+      }))
+    );
+
+    alert("Le compte gestionnaire a été créé avec succès.");
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+  async function modifierAdministrateur(id, donnees) {
     if (!estAdministrateur) {
       alert("Accès non autorisé.");
       return;
     }
 
-    const administrateur = comptes.find(
-      (compte) => compte.id === id && compte.role === "gestionnaire"
-    );
-
-    if (!administrateur) {
-      alert("Gestionnaire introuvable.");
-      return;
-    }
-
-    const emailNormalise = donnees.email
-      .trim()
-      .toLowerCase();
-
-    const emailExiste = comptes.some(
-      (compte) =>
-        compte.id !== id &&
-        compte.email.toLowerCase() === emailNormalise
-    );
-
-    if (emailExiste) {
-      alert("Cette adresse email est déjà utilisée.");
-      return;
-    }
-
-    if (!donnees.nom || !donnees.nom.trim()) {
+    if (!donnees.nom?.trim()) {
       alert("Le nom du gestionnaire est obligatoire.");
       return;
     }
 
-    if (
-      donnees.motDePasse !== undefined &&
-      donnees.motDePasse.length < 6
-    ) {
-      alert("Le mot de passe doit contenir au moins 6 caractères.");
-      return;
+    try {
+      await apiRequest(`/managers/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: donnees.nom.trim(),
+          email: donnees.email.trim().toLowerCase(),
+          ...(donnees.motDePasse
+            ? { password: donnees.motDePasse }
+            : {}),
+        }),
+      });
+
+      const data = await apiRequest("/managers");
+
+      setGestionnaires(
+        data.managers.map((manager) => ({
+          ...manager,
+          nom: manager.name,
+        }))
+      );
+
+      alert("Les informations du gestionnaire ont été modifiées.");
+    } catch (error) {
+      alert(error.message);
     }
-
-    // Seuls le nom, l'email et le mot de passe peuvent être modifiés.
-    // Le rôle et l'identifiant restent inchangés.
-    setComptes((anciensComptes) =>
-      anciensComptes.map((compte) =>
-        compte.id === id && compte.role === "gestionnaire"
-          ? {
-              ...compte,
-              nom: donnees.nom.trim(),
-              email: emailNormalise,
-              ...(donnees.motDePasse !== undefined
-                ? { motDePasse: donnees.motDePasse }
-                : {}),
-            }
-          : compte
-      )
-    );
-
-    alert("Les informations du gestionnaire ont été modifiées.");
   }
 
   // Suppression sécurisée d'un gestionnaire :
@@ -551,73 +573,35 @@ const estGestionnaire =
   // - les devis, factures, paiements et notifications ne sont jamais
   //   supprimés : ils restent rattachés aux clients (clientId).
   // Retourne true si le compte a été supprimé.
-  function supprimerAdministrateur(id, destinationId = null) {
+  async function supprimerAdministrateur(id, destinationId = null) {
     if (!estAdministrateur) {
       alert("Accès non autorisé.");
       return false;
     }
 
-    const gestionnaireASupprimer = comptes.find(
-      (compte) => compte.id === id && compte.role === "gestionnaire"
-    );
+    try {
+      await apiRequest(`/managers/${id}`, {
+        method: "DELETE",
+        body: JSON.stringify({
+          destination_id: destinationId,
+        }),
+      });
 
-    if (!gestionnaireASupprimer) {
-      alert("Gestionnaire introuvable.");
+      const data = await apiRequest("/managers");
+
+      setGestionnaires(
+        data.managers.map((manager) => ({
+          ...manager,
+          nom: manager.name,
+        }))
+      );
+
+      alert("Le gestionnaire a été supprimé.");
+      return true;
+    } catch (error) {
+      alert(error.message);
       return false;
     }
-
-    const clientsAttribues = clients.filter(
-      (client) => client.gestionnaireId === id
-    );
-
-    if (clientsAttribues.length > 0) {
-      const autresGestionnaires = comptes.filter(
-        (compte) =>
-          compte.role === "gestionnaire" && compte.id !== id
-      );
-
-      if (autresGestionnaires.length === 0) {
-        alert(
-          "Impossible de supprimer ce gestionnaire : des clients lui sont attribués et aucun autre gestionnaire n'existe. Créez d'abord un autre gestionnaire."
-        );
-        return false;
-      }
-
-      const destinataire = autresGestionnaires.find(
-        (compte) => compte.id === Number(destinationId)
-      );
-
-      if (!destinataire) {
-        alert(
-          "Veuillez choisir un autre gestionnaire valide pour reprendre les clients avant de supprimer ce compte."
-        );
-        return false;
-      }
-
-      setClients((anciensClients) =>
-        anciensClients.map((client) =>
-          client.gestionnaireId === id
-            ? { ...client, gestionnaireId: destinataire.id }
-            : client
-        )
-      );
-
-      setComptes((anciensComptes) =>
-        anciensComptes.filter((compte) => compte.id !== id)
-      );
-
-      alert(
-        `${clientsAttribues.length} client(s) transféré(s) à ${destinataire.nom}. Le compte gestionnaire a été supprimé. L'historique des clients est conservé.`
-      );
-      return true;
-    }
-
-    setComptes((anciensComptes) =>
-      anciensComptes.filter((compte) => compte.id !== id)
-    );
-
-    alert("Le compte gestionnaire a été supprimé.");
-    return true;
   }
 
   // MODIFICATION DU COMPTE PERSONNEL
@@ -702,31 +686,51 @@ const estGestionnaire =
 
   // L'Administrateur ne crée pas de clients : seul un Gestionnaire peut
   // en créer, et le client lui est automatiquement attribué.
-  function ajouterClient(client) {
+  async function ajouterClient(client) {
     if (!estGestionnaire || !compteConnecte) {
       alert("Seul un gestionnaire peut ajouter un client.");
       return;
     }
 
-    setClients((anciensClients) => [
-      ...anciensClients,
-      {
-        ...client,
-        gestionnaireId: compteConnecte.id,
-      },
-    ]);
+    try {
+      const response = await apiRequest("/clients", {
+        method: "POST",
+        body: JSON.stringify({
+          nom: client.nom,
+          prenom: client.prenom,
+          entreprise: client.entreprise || null,
+          email: client.email || null,
+          telephone: client.telephone || null,
+          adresse: client.adresse || null,
+        }),
+      });
+
+      const nouveauClient = {
+        ...response.data,
+        gestionnaireId: response.data.user_id,
+      };
+
+      setClients((anciensClients) => [
+        ...anciensClients,
+        nouveauClient,
+      ]);
+
+      alert("Client ajouté avec succès.");
+    } catch (error) {
+      alert(error.message);
+    }
   }
 
-  function attribuerClient(clientId, nouvelGestionnaireId) {
+  async function attribuerClient(clientId, nouvelGestionnaireId) {
     if (!estAdministrateur) {
       alert("Accès non autorisé.");
       return;
     }
 
-    const gestionnaireExiste = comptes.some(
-      (compte) =>
-        compte.id === Number(nouvelGestionnaireId) &&
-        compte.role === "gestionnaire"
+    const gestionnaireExiste = gestionnaires.some(
+      (gestionnaire) =>
+        Number(gestionnaire.id) === Number(nouvelGestionnaireId) &&
+        gestionnaire.role === "gestionnaire"
     );
 
     if (!gestionnaireExiste) {
@@ -734,26 +738,29 @@ const estGestionnaire =
       return;
     }
 
-    const clientExiste = clients.some(
-      (client) => client.id === clientId
-    );
+    try {
+      await apiRequest(`/clients/${clientId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          user_id: Number(nouvelGestionnaireId),
+        }),
+      });
 
-    if (!clientExiste) {
-      alert("Client introuvable.");
-      return;
+      setClients((anciensClients) =>
+        anciensClients.map((client) =>
+          Number(client.id) === Number(clientId)
+            ? {
+                ...client,
+                gestionnaireId: Number(nouvelGestionnaireId),
+              }
+            : client
+        )
+      );
+
+      alert("Le client a été transféré avec succès.");
+    } catch (error) {
+      alert(error.message);
     }
-
-    setClients((anciensClients) =>
-      anciensClients.map((client) =>
-        client.id === clientId
-          ? { ...client, gestionnaireId: Number(nouvelGestionnaireId) }
-          : client
-      )
-    );
-
-    alert(
-      "Le client a été transféré avec succès. Son historique reste associé à son dossier."
-    );
   }
 
   function modifierClient(id, donnees) {
@@ -789,7 +796,7 @@ const estGestionnaire =
     );
   }
 
-  function supprimerClient(id) {
+  async function supprimerClient(id) {
     if (!estGestionnaire || !compteConnecte) {
       alert("Seul un gestionnaire peut supprimer un client.");
       return;
@@ -830,9 +837,19 @@ const estGestionnaire =
 
     if (!confirmation) return;
 
-    setClients((anciensClients) =>
-      anciensClients.filter((client) => client.id !== id)
-    );
+    try {
+      await apiRequest(`/clients/${id}`, {
+        method: "DELETE",
+      });
+
+      setClients((anciensClients) =>
+        anciensClients.filter((client) => client.id !== id)
+      );
+
+      alert("Client supprimé avec succès.");
+    } catch (error) {
+      alert(error.message);
+    }
   }
 
   // GESTION DES PRODUITS
@@ -1390,11 +1407,12 @@ const estGestionnaire =
             ajouterClient={ajouterClient}
             modifierClient={modifierClient}
             supprimerClient={supprimerClient}
-            comptes={comptes}
+            comptes={gestionnaires}
             utilisateur={utilisateurConnecte}
             attribuerClient={attribuerClient}
           />
         );
+
       case "Produits":
         return (
           <Produits
@@ -1461,15 +1479,15 @@ const estGestionnaire =
           return <h1>Accès non autorisé</h1>;
         }
 
-        return (
-          <Administrateurs
-            comptes={comptes}
-            clients={clients}
-            ajouterAdministrateur={ajouterAdministrateur}
-            modifierAdministrateur={modifierAdministrateur}
-            supprimerAdministrateur={supprimerAdministrateur}
-          />
-        );
+      return (
+        <Administrateurs
+          gestionnaires={gestionnaires}
+          clients={clients}
+          ajouterAdministrateur={ajouterAdministrateur}
+          modifierAdministrateur={modifierAdministrateur}
+          supprimerAdministrateur={supprimerAdministrateur}
+        />
+      );
 
       case "MonCompte":
         return (
@@ -1496,7 +1514,7 @@ const estGestionnaire =
         </div>
       );
     }
-    
+
     if (!utilisateurConnecte) {
     return (
       <div className="application">

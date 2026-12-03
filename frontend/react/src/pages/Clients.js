@@ -65,7 +65,6 @@ function Clients({
 
     reinitialiserFormulaire();
     setPageActuelle(1);
-    alert("Client ajouté avec succès.");
   }
 
   function commencerModification(client) {

@@ -25,6 +25,11 @@ Route::middleware('auth:sanctum')->group(function () {
     // Réservé aux administrateurs
     Route::middleware('role:administrateur')->group(function () {
         Route::post('/register-manager', [AuthController::class, 'registerManager']);
+        Route::delete('/managers/{manager}', [AuthController::class, 'destroyManager'])
+    ->whereNumber('manager');
+    Route::put('/managers/{manager}', [AuthController::class, 'updateManager'])
+    ->whereNumber('manager');
+        Route::get('/managers', [AuthController::class, 'indexManagers']);
     });
 
     // Tableau de bord

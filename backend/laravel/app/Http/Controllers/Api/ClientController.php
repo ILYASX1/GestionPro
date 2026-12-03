@@ -24,7 +24,10 @@ class ClientController extends Controller
             : 'nom';
 
         $clients = Client::query()
-            ->where('user_id', $request->user()->id)
+            ->when(
+                $request->user()->role !== 'administrateur',
+                fn ($query) => $query->where('user_id', $request->user()->id)
+            )
             ->when($request->query('trashed') === 'with', fn ($query) => $query->withTrashed())
             ->when($request->query('trashed') === 'only', fn ($query) => $query->onlyTrashed())
             ->when($like, fn ($query) => $query->where(function ($query) use ($like) {
@@ -44,8 +47,11 @@ class ClientController extends Controller
 
     public function store(StoreClientRequest $request): JsonResponse
     {
+        $validated = $request->validated();
+
         $client = Client::create([
-            ...$request->validated(),
+            ...$validated,
+            'prenom' => $validated['prenom'] ?? '',
             'user_id' => $request->user()->id,
         ]);
 

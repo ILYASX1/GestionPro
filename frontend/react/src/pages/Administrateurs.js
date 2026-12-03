@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 function Administrateurs({
-  comptes,
+  gestionnaires,
   clients,
   ajouterAdministrateur,
   modifierAdministrateur,
@@ -16,9 +16,7 @@ function Administrateurs({
   const [suppressionEnCours, setSuppressionEnCours] = useState(null);
   const [destinationId, setDestinationId] = useState("");
 
-  const administrateurs = comptes.filter(
-    (compte) => compte.role === "gestionnaire"
-  );
+const administrateurs = gestionnaires;
 
   function reinitialiserFormulaire() {
     setNom("");

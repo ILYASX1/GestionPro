@@ -4,6 +4,7 @@ namespace App\Http\Requests\Client;
 
 use App\Models\Client;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateClientRequest extends FormRequest
 {
@@ -12,7 +13,10 @@ class UpdateClientRequest extends FormRequest
         $client = $this->route('client');
 
         return $client instanceof Client
-            && (int) $client->user_id === (int) $this->user()->id;
+            && (
+                $this->user()->role === 'administrateur'
+                || (int) $client->user_id === (int) $this->user()->id
+            );
     }
 
     /**
@@ -20,7 +24,7 @@ class UpdateClientRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        $rules = [
             'nom' => ['sometimes', 'required', 'string', 'max:100'],
             'prenom' => ['sometimes', 'required', 'string', 'max:100'],
             'entreprise' => ['sometimes', 'nullable', 'string', 'max:150'],
@@ -28,5 +32,18 @@ class UpdateClientRequest extends FormRequest
             'telephone' => ['sometimes', 'nullable', 'string', 'max:20'],
             'adresse' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ];
+
+        if ($this->user()->role === 'administrateur') {
+            $rules['user_id'] = [   
+                'sometimes',
+                'required',
+                Rule::exists('users', 'id')->where(function ($query) {
+                    $query->where('role', 'gestionnaire')
+                        ->whereNull('deleted_at');
+                }),
+            ];
+        }
+
+        return $rules;
     }
 }

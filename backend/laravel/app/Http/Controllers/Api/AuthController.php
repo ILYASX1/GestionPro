@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
+
 class AuthController extends Controller
 {
     public function __construct(private readonly AdminRegistrationLock $adminLock) {}
@@ -86,32 +87,120 @@ if (
     }
 
 // Create a Gestionnaire account
-public function registerManager(Request $request)
-{
-    if (! $request->user() || $request->user()->role !== 'administrateur') {
+    public function registerManager(Request $request)
+    {
+        if (! $request->user() || $request->user()->role !== 'administrateur') {
+            return response()->json([
+                'message' => 'Forbidden. Only administrators can create managers.'
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email',
+            'password' => 'required|string|min:8',
+        ]);
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => 'gestionnaire',
+        ]);
+
         return response()->json([
-            'message' => 'Forbidden. Only administrators can create managers.'
-        ], 403);
+            'message' => 'Gestionnaire created successfully.',
+            'user' => $user,
+        ], 201);
     }
 
-    $validated = $request->validate([
-        'name' => 'required|string|max:255',
-        'email' => 'required|email|unique:users,email',
-        'password' => 'required|string|min:8',
-    ]);
+        // Get all Gestionnaires
+    public function indexManagers()
+    {
 
-    $user = User::create([
-        'name' => $validated['name'],
-        'email' => $validated['email'],
-        'password' => Hash::make($validated['password']),
-        'role' => 'gestionnaire',
-    ]);
+    
+        $managers = User::where('role', 'gestionnaire')
+            ->select('id', 'name', 'email', 'role')
+            ->orderBy('id', 'desc')
+            ->get();
 
-    return response()->json([
-        'message' => 'Gestionnaire created successfully.',
-        'user' => $user,
-    ], 201);
+        return response()->json([
+            'managers' => $managers,
+        ]);
+    }
+
+    // Delete a Gestionnaire account
+    public function destroyManager(Request $request, User $manager)
+    {
+        if ($manager->role !== 'gestionnaire') {
+            return response()->json([
+                'message' => 'Gestionnaire introuvable.',
+            ], 404);
+        }
+
+        $destinationId = $request->input('destination_id');
+
+        try {
+            DB::transaction(function () use ($manager, $destinationId) {
+                $clients = $manager->clients();
+
+                if ($clients->exists()) {
+                    $destination = User::where('id', $destinationId)
+                        ->where('role', 'gestionnaire')
+                        ->first();
+
+                    if (!$destination || $destination->id === $manager->id) {
+                        throw new \InvalidArgumentException(
+                            'Veuillez choisir un autre gestionnaire valide.'
+                        );
+                    }
+
+                    $clients->update([
+                        'user_id' => $destination->id,
+                    ]);
+                }
+
+                $manager->delete();
+            });
+
+            return response()->json([
+                'message' => 'Gestionnaire supprimé avec succès.',
+            ]);
+        } catch (\InvalidArgumentException $error) {
+            return response()->json([
+                'message' => $error->getMessage(),
+            ], 422);
+        }
 }
+    // Update a Gestionnaire account
+    public function updateManager(Request $request, User $manager)
+    {
+        if ($manager->role !== 'gestionnaire') {
+            return response()->json([
+                'message' => 'Gestionnaire introuvable.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email,' . $manager->id,
+            'password' => 'nullable|string|min:8',
+        ]);
+
+        $manager->name = $validated['name'];
+        $manager->email = $validated['email'];
+
+        if (!empty($validated['password'])) {
+            $manager->password = Hash::make($validated['password']);
+        }
+
+        $manager->save();
+
+        return response()->json([
+            'message' => 'Gestionnaire modifié avec succès.',
+            'user' => $manager,
+        ]);
+    }
 
     // Login
     public function login(Request $request)

@@ -18,7 +18,7 @@ class StoreClientRequest extends FormRequest
     {
         return [
             'nom' => ['required', 'string', 'max:100'],
-            'prenom' => ['required', 'string', 'max:100'],
+            'prenom' => ['nullable', 'string', 'max:100'],
             'entreprise' => ['nullable', 'string', 'max:150'],
             'email' => ['nullable', 'email', 'max:255'],
             'telephone' => ['nullable', 'string', 'max:20'],

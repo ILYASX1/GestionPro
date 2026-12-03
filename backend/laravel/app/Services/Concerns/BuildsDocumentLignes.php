@@ -29,7 +29,6 @@ trait BuildsDocumentLignes
             ->values();
 
         $produits = Produit::query()
-            ->where('user_id', $user->id)
             ->whereIn('id', $produitIds)
             ->get()
             ->keyBy('id');

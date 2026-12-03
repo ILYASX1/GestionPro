@@ -46,3 +46,4 @@ class Devis extends Model
         return $this->hasOne(Facture::class);
     }
 }
+

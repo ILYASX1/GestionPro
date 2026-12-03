@@ -13,7 +13,8 @@ class UpdateDevisStatutRequest extends FormRequest
     {
         $devis = $this->route('devis');
 
-        return $devis instanceof Devis
+        return $this->user()?->role === 'gestionnaire'
+            && $devis instanceof Devis
             && (int) $devis->user_id === (int) $this->user()->id;
     }
 

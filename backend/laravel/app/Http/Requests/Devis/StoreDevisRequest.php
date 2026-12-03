@@ -13,7 +13,7 @@ class StoreDevisRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        return $this->user()?->role === 'gestionnaire';
     }
 
     /**
@@ -29,3 +29,4 @@ class StoreDevisRequest extends FormRequest
         ];
     }
 }
+

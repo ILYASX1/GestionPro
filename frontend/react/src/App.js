@@ -13,7 +13,6 @@ import MonCompte from "./pages/MonCompte";
 
 import {
   facturesInitiales,
-  devisInitiaux,
   paiementsInitiaux,
 } from "./data/data";
 
@@ -86,7 +85,7 @@ function App() {
 
   const [clients, setClients] = useState([]);
   const [factures, setFactures] = useState(facturesInitiales);
-  const [devis, setDevis] = useState(devisInitiaux);
+  const [devis, setDevis] = useState([]);
   const [paiements, setPaiements] = useState(paiementsInitiaux);
   const [produits, setProduits] = useState([]);
   const [gestionnaires, setGestionnaires] = useState([]);
@@ -191,6 +190,39 @@ function App() {
       actif = false;
     };
   }, []);
+
+  useEffect(() => {
+  if (!utilisateurConnecte) {
+    setDevis([]);
+    return;
+  }
+
+  async function chargerDevis() {
+    try {
+      const response = await apiRequest("/devis");
+
+      setDevis(
+        response.data.map((item) => ({
+          ...item,
+          clientId: item.client_id,
+          factureId: item.facture?.id || null,
+          lignes: (item.details || []).map((ligne) => ({
+            ...ligne,
+            produitId: ligne.produit_id,
+            prixCatalogue: ligne.prix_catalogue,
+            prixUnitaire: ligne.prix_unitaire,
+            carteGraphique: ligne.carte_graphique || "",
+            tailleEcran: ligne.taille_ecran || "",
+          })),
+        }))
+      );
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  chargerDevis();
+}, [utilisateurConnecte]);
 
 useEffect(() => {
   if (!utilisateurConnecte) return;
@@ -1031,7 +1063,7 @@ async function ajouterAdministrateur(nouveauCompte) {
     // CONVERSION D'UN DEVIS EN FACTURE
   // Échéance automatique fixée à 30 jours.
 
-  function convertirDevisEnFacture(id) {
+  async function convertirDevisEnFacture(id) {
     const devisSelectionne = devis.find(
       (item) => String(item.id) === String(id)
     );
@@ -1052,91 +1084,56 @@ async function ajouterAdministrateur(nouveauCompte) {
       return;
     }
 
-    const client = clients.find(
-      (item) => item.id === devisSelectionne.clientId
-    );
+    try {
+      const response = await apiRequest(`/devis/${id}/convert`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
 
-    if (!client) {
-      alert("Le client associé à ce devis est introuvable.");
-      return;
+      const item = response.data;
+
+      const nouvelleFacture = {
+        ...item,
+        clientId: item.client_id,
+        devisId: item.devis_id,
+        date: item.date_emission,
+        dateEcheance: item.date_echeance,
+        clientSnapshot: item.client_snapshot,
+        lignes: (item.details || []).map((ligne) => ({
+          ...ligne,
+          produitId: ligne.produit_id,
+          prixCatalogue: ligne.prix_catalogue,
+          prixUnitaire: ligne.prix_unitaire,
+          carteGraphique: ligne.carte_graphique || "",
+          tailleEcran: ligne.taille_ecran || "",
+        })),
+      };
+
+      setFactures((anciennesFactures) => [
+        ...anciennesFactures,
+        nouvelleFacture,
+      ]);
+
+      setDevis((anciensDevis) =>
+        anciensDevis.map((ancien) =>
+          String(ancien.id) === String(id)
+            ? {
+                ...ancien,
+                statut: "Converti",
+                factureId: nouvelleFacture.id,
+              }
+            : ancien
+        )
+      );
+
+      ajouterNotification(
+        "Facture créée",
+        `Le devis ${devisSelectionne.numero || ""} a été converti en facture.`,
+        devisSelectionne.clientId
+      );
+    } catch (error) {
+      alert(error.message);
     }
-
-    const aujourdHui = new Date();
-
-    const formaterDate = (date) =>
-      [
-        date.getFullYear(),
-        String(date.getMonth() + 1).padStart(2, "0"),
-        String(date.getDate()).padStart(2, "0"),
-      ].join("-");
-
-    const dateActuelle = formaterDate(aujourdHui);
-
-    const dateEcheance = new Date(aujourdHui);
-    dateEcheance.setDate(dateEcheance.getDate() + 30);
-
-    const nouvelId = Date.now();
-
-    const lignesFacture = (devisSelectionne.lignes || []).map(
-      (ligne, index) => ({
-        id:
-          ligne.id ||
-          `${ligne.produitId || "produit"}-${nouvelId}-${index}`,
-        produitId: ligne.produitId ?? null,
-        nom: ligne.nom || "",
-        reference: ligne.reference || "",
-        marque: ligne.marque || "",
-        processeur: ligne.processeur || "",
-        ram: ligne.ram || "",
-        stockage: ligne.stockage || "",
-        carteGraphique: ligne.carteGraphique || "",
-        tailleEcran: ligne.tailleEcran || "",
-        prixCatalogue: Number(ligne.prixCatalogue || 0),
-        prixUnitaire: Number(ligne.prixUnitaire || 0),
-        quantite: Number(ligne.quantite || 0),
-      })
-    );
-
-    const nouvelleFacture = {
-      id: nouvelId,
-      numero: `FAC-${nouvelId.toString().slice(-6)}`,
-      clientId: devisSelectionne.clientId,
-      clientSnapshot: {
-        nom: client.nom || "",
-        email: client.email || "",
-        telephone: client.telephone || "",
-      },
-      devisId: devisSelectionne.id,
-      devisNumero: devisSelectionne.numero || "",
-      lignes: lignesFacture,
-      montant: Number(devisSelectionne.montant || 0),
-      date: dateActuelle,
-      dateEcheance: formaterDate(dateEcheance),
-      statut: "En attente",
-    };
-
-    setFactures((anciennesFactures) => [
-      ...anciennesFactures,
-      nouvelleFacture,
-    ]);
-
-    setDevis((anciensDevis) =>
-      anciensDevis.map((item) =>
-        String(item.id) === String(id)
-          ? {
-              ...item,
-              statut: "Converti",
-              factureId: nouvelleFacture.id,
-            }
-          : item
-      )
-    );
-
-    ajouterNotification(
-      "Facture créée",
-      `Le devis ${devisSelectionne.numero || ""} a été converti en facture. Échéance : ${nouvelleFacture.dateEcheance}.`,
-      devisSelectionne.clientId
-    );
   }
 
   function modifierFacture(id, donnees) {
@@ -1190,24 +1187,67 @@ async function ajouterAdministrateur(nouveauCompte) {
 
   // GESTION DES DEVIS
 
-  function ajouterDevis(nouveauDevis) {
+  async function ajouterDevis(nouveauDevis) {
     if (!autoriserModificationClient(nouveauDevis.clientId)) return;
 
-    setDevis((anciensDevis) => [
-      ...anciensDevis,
-      nouveauDevis,
-    ]);
+    try {
+      const response = await apiRequest("/devis", {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: nouveauDevis.clientId,
+          date: nouveauDevis.date,
+          statut: "En attente",
+          details: nouveauDevis.lignes.map((ligne) => ({
+            produit_id: ligne.produitId || null,
+            nom: ligne.nom,
+            reference: ligne.reference,
+            marque: ligne.marque,
+            processeur: ligne.processeur,
+            ram: ligne.ram,
+            stockage: ligne.stockage,
+            carte_graphique: ligne.carteGraphique,
+            taille_ecran: ligne.tailleEcran,
+            prix_catalogue: ligne.prixCatalogue,
+            prix_unitaire: ligne.prixUnitaire,
+            quantite: ligne.quantite,
+          })),
+        }),
+      });
 
-    ajouterNotification(
-      "Nouveau devis",
-      `Le devis ${nouveauDevis.numero || ""} a été créé.`,
-      nouveauDevis.clientId
-    );
+      const item = response.data;
+
+      const nouveauDevisEnregistre = {
+        ...item,
+        clientId: item.client_id,
+        factureId: item.facture?.id || null,
+        lignes: (item.details || []).map((ligne) => ({
+          ...ligne,
+          produitId: ligne.produit_id,
+          prixCatalogue: ligne.prix_catalogue,
+          prixUnitaire: ligne.prix_unitaire,
+          carteGraphique: ligne.carte_graphique || "",
+          tailleEcran: ligne.taille_ecran || "",
+        })),
+      };
+
+      setDevis((anciensDevis) => [
+        ...anciensDevis,
+        nouveauDevisEnregistre,
+      ]);
+
+      ajouterNotification(
+        "Nouveau devis",
+        `Le devis ${item.numero || ""} a été créé.`,
+        item.client_id
+      );
+    } catch (error) {
+      alert(error.message);
+    }
   }
 
-  function changerStatutDevis(id, nouveauStatut) {
+  async function changerStatutDevis(id, nouveauStatut) {
     const devisSelectionne = devis.find(
-      (item) => item.id === id
+      (item) => String(item.id) === String(id)
     );
 
     if (!devisSelectionne) return;
@@ -1216,18 +1256,34 @@ async function ajouterAdministrateur(nouveauCompte) {
       return;
     }
 
-    setDevis((anciensDevis) =>
-      anciensDevis.map((item) =>
-        item.id === id
-          ? { ...item, statut: nouveauStatut }
-          : item
-      )
-    );
+    try {
+      const response = await apiRequest(`/devis/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          statut: nouveauStatut,
+        }),
+      });
+
+      const item = response.data;
+
+      setDevis((anciensDevis) =>
+        anciensDevis.map((ancien) =>
+          String(ancien.id) === String(id)
+            ? {
+                ...ancien,
+                statut: item.statut,
+              }
+            : ancien
+        )
+      );
+    } catch (error) {
+      alert(error.message);
+    }
   }
 
-  function modifierDevis(id, donnees) {
+  async function modifierDevis(id, donnees) {
     const devisSelectionne = devis.find(
-      (item) => item.id === id
+      (item) => String(item.id) === String(id)
     );
 
     if (!devisSelectionne) return;
@@ -1238,24 +1294,66 @@ async function ajouterAdministrateur(nouveauCompte) {
 
     if (
       donnees.clientId !== undefined &&
-      donnees.clientId !== devisSelectionne.clientId &&
+      Number(donnees.clientId) !== Number(devisSelectionne.clientId) &&
       !autoriserModificationClient(donnees.clientId)
     ) {
       return;
     }
 
-    setDevis((anciensDevis) =>
-      anciensDevis.map((item) =>
-        item.id === id
-          ? { ...item, ...donnees, id: item.id }
-          : item
-      )
-    );
+    try {
+      const response = await apiRequest(`/devis/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          client_id: donnees.clientId,
+          date: donnees.date,
+          details: donnees.lignes.map((ligne) => ({
+            produit_id: ligne.produitId || null,
+            nom: ligne.nom,
+            reference: ligne.reference,
+            marque: ligne.marque,
+            processeur: ligne.processeur,
+            ram: ligne.ram,
+            stockage: ligne.stockage,
+            carte_graphique: ligne.carteGraphique,
+            taille_ecran: ligne.tailleEcran,
+            prix_catalogue: ligne.prixCatalogue,
+            prix_unitaire: ligne.prixUnitaire,
+            quantite: ligne.quantite,
+          })),
+        }),
+      });
+
+      const item = response.data;
+
+      const devisModifie = {
+        ...item,
+        clientId: item.client_id,
+        factureId: item.facture?.id || null,
+        lignes: (item.details || []).map((ligne) => ({
+          ...ligne,
+          produitId: ligne.produit_id,
+          prixCatalogue: ligne.prix_catalogue,
+          prixUnitaire: ligne.prix_unitaire,
+          carteGraphique: ligne.carte_graphique || "",
+          tailleEcran: ligne.taille_ecran || "",
+        })),
+      };
+
+      setDevis((anciensDevis) =>
+        anciensDevis.map((ancien) =>
+          String(ancien.id) === String(id) ? devisModifie : ancien
+        )
+      );
+
+      alert("Devis modifié avec succès.");
+    } catch (error) {
+      alert(error.message);
+    }
   }
 
-  function supprimerDevis(id) {
+  async function supprimerDevis(id) {
     const devisSelectionne = devis.find(
-      (item) => item.id === id
+      (item) => String(item.id) === String(id)
     );
 
     if (!devisSelectionne) return;
@@ -1277,10 +1375,22 @@ async function ajouterAdministrateur(nouveauCompte) {
 
     if (!confirmation) return;
 
-    setDevis((anciensDevis) =>
-      anciensDevis.filter((item) => item.id !== id)
-    );
-  }
+    try {
+      await apiRequest(`/devis/${id}`, {
+        method: "DELETE",
+      });
+
+      setDevis((anciensDevis) =>
+        anciensDevis.filter(
+          (item) => String(item.id) !== String(id)
+        )
+      );
+
+      alert("Devis supprimé avec succès.");
+    } catch (error) {
+      alert(error.message);
+    }
+}
 
     // GESTION DES PAIEMENTS
 

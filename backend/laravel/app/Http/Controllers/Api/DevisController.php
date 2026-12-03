@@ -31,7 +31,10 @@ class DevisController extends Controller
         $like = $this->like($request);
 
         $devis = Devis::query()
-            ->where('user_id', $request->user()->id)
+            ->when(
+        $request->user()->role === 'gestionnaire',
+        fn ($query) => $query->where('user_id', $request->user()->id)
+    )
             ->when($like, fn ($query) => $query->where(function ($query) use ($like) {
                 $query->where('numero', 'like', $like)
                     ->orWhereHas('client', fn ($client) => $client
@@ -62,7 +65,9 @@ class DevisController extends Controller
 
     public function show(Request $request, Devis $devis): DevisResource
     {
-        $this->ensureOwner($request, $devis);
+        if ($request->user()->role === 'gestionnaire') {
+            $this->ensureOwner($request, $devis);
+        }
 
         $devis->load(['client', 'details', 'facture.paiements']);
 
@@ -78,6 +83,8 @@ class DevisController extends Controller
 
     public function destroy(Request $request, Devis $devis): JsonResponse
     {
+        abort_unless($request->user()?->role === 'gestionnaire', 403);
+
         $this->ensureOwner($request, $devis);
 
         $this->devisService->delete($devis);
@@ -110,3 +117,4 @@ class DevisController extends Controller
         );
     }
 }
+

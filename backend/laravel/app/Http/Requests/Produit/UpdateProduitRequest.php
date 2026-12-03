@@ -10,10 +10,7 @@ class UpdateProduitRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        $produit = $this->route('produit');
-
-        return $produit instanceof Produit
-            && (int) $produit->user_id === (int) $this->user()->id;
+        return $this->user()?->role === 'administrateur';
     }
 
     /**

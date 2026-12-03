@@ -24,7 +24,6 @@ class ProduitController extends Controller
             : 'nom';
 
         $produits = Produit::query()
-            ->where('user_id', $request->user()->id)
             ->when($request->query('trashed') === 'with', fn ($query) => $query->withTrashed())
             ->when($request->query('trashed') === 'only', fn ($query) => $query->onlyTrashed())
             ->when($like, fn ($query) => $query->where(function ($query) use ($like) {
@@ -54,8 +53,6 @@ class ProduitController extends Controller
 
     public function show(Request $request, Produit $produit): ProduitResource
     {
-        $this->ensureOwner($request, $produit);
-
         return new ProduitResource($produit);
     }
 
@@ -68,7 +65,11 @@ class ProduitController extends Controller
 
     public function destroy(Request $request, Produit $produit): JsonResponse
     {
-        $this->ensureOwner($request, $produit);
+        abort_unless(
+            $request->user()->role === 'administrateur',
+            403,
+            "Vous n'avez pas l'autorisation de supprimer ce produit."
+        );
 
         $produit->delete();
 
@@ -77,6 +78,11 @@ class ProduitController extends Controller
 
     public function restore(Request $request, int $produit): ProduitResource
     {
+        abort_unless(
+            $request->user()->role === 'administrateur',
+            403,
+            "Vous n'avez pas l'autorisation de restaurer ce produit."
+        );
         $produit = Produit::withTrashed()
             ->where('user_id', $request->user()->id)
             ->findOrFail($produit);

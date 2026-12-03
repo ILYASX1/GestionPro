@@ -9,7 +9,7 @@ class StoreProduitRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        return $this->user()?->role === 'administrateur';
     }
 
     /**
@@ -23,7 +23,7 @@ class StoreProduitRequest extends FormRequest
                 'string',
                 'max:50',
                 Rule::unique('produits', 'reference')
-                    ->where(fn ($query) => $query->where('user_id', $this->user()->id)),
+                    ->where(fn($query) => $query->where('user_id', $this->user()->id)),
             ],
             'nom' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:2000'],

@@ -15,7 +15,6 @@ import {
   facturesInitiales,
   devisInitiaux,
   paiementsInitiaux,
-  produitsInitiaux,
 } from "./data/data";
 
 import Accueil from "./pages/Accueil";
@@ -89,7 +88,7 @@ function App() {
   const [factures, setFactures] = useState(facturesInitiales);
   const [devis, setDevis] = useState(devisInitiaux);
   const [paiements, setPaiements] = useState(paiementsInitiaux);
-  const [produits, setProduits] = useState(produitsInitiaux);
+  const [produits, setProduits] = useState([]);
   const [gestionnaires, setGestionnaires] = useState([]);
 
   
@@ -103,6 +102,7 @@ function App() {
     !utilisateurConnecte ||
     utilisateurConnecte.role !== "administrateur"
   ) {
+    
     setGestionnaires([]);
     return;
   }
@@ -123,6 +123,31 @@ function App() {
   }
 
   chargerGestionnaires();
+}, [utilisateurConnecte]);
+
+  useEffect(() => {
+  if (!utilisateurConnecte) {
+    setProduits([]);
+    return;
+  }
+
+  async function chargerProduits() {
+    try {
+      const response = await apiRequest("/produits");
+
+      setProduits(
+        response.data.map((produit) => ({
+          ...produit,
+          carteGraphique: produit.carte_graphique || "",
+          prixVente: produit.prix_unitaire,
+        }))
+      );
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  chargerProduits();
 }, [utilisateurConnecte]);
 
   useEffect(() => {
@@ -854,64 +879,107 @@ async function ajouterAdministrateur(nouveauCompte) {
 
   // GESTION DES PRODUITS
 
-  function ajouterProduit(produit) {
+  async function ajouterProduit(produit) {
     if (!estAdministrateur) {
       alert("Seul l'Administrateur peut ajouter des produits.");
       return;
     }
 
-    setProduits((anciensProduits) => [
-      ...anciensProduits,
-      {
-        id: Date.now(),
-        ...produit,
-      },
-    ]);
+    try {
+      const response = await apiRequest("/produits", {
+        method: "POST",
+        body: JSON.stringify({
+          reference: produit.reference,
+          nom: produit.nom,
+          marque: produit.marque,
+          processeur: produit.processeur,
+          ram: produit.ram,
+          stockage: produit.stockage,
+          carte_graphique: produit.carteGraphique,
+          taille_ecran: produit.tailleEcran,
+          prix_unitaire: produit.prixVente,
+          description: produit.description || null,
+        }),
+      });
+
+      const nouveauProduit = {
+        ...response.data,
+        carteGraphique: response.data.carte_graphique || "",
+        prixVente: response.data.prix_unitaire,
+      };
+
+      setProduits((anciensProduits) => [
+        ...anciensProduits,
+        nouveauProduit,
+      ]);
+
+    } catch (error) {
+      alert(error.message);
+    }
   }
 
-  function modifierProduit(id, donnees) {
+  async function modifierProduit(id, donnees) {
     if (!estAdministrateur) {
       alert("Seul l'Administrateur peut modifier les produits.");
       return;
     }
 
-    const produitExiste = produits.some((produit) => produit.id === id);
+    try {
+      const response = await apiRequest(`/produits/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          reference: donnees.reference,
+          nom: donnees.nom,
+          marque: donnees.marque,
+          processeur: donnees.processeur,
+          ram: donnees.ram,
+          stockage: donnees.stockage,
+          carte_graphique: donnees.carteGraphique,
+          taille_ecran: donnees.tailleEcran,
+          prix_unitaire: donnees.prixVente,
+          description: donnees.description || null,
+        }),
+      });
 
-    if (!produitExiste) {
-      alert("Produit introuvable.");
-      return;
+      const produitModifie = {
+        ...response.data,
+        carteGraphique: response.data.carte_graphique || "",
+        prixVente: response.data.prix_unitaire,
+      };
+
+      setProduits((anciensProduits) =>
+        anciensProduits.map((produit) =>
+          Number(produit.id) === Number(id)
+            ? produitModifie
+            : produit
+        )
+      );
+    } catch (error) {
+      alert(error.message);
     }
-
-    setProduits((anciensProduits) =>
-      anciensProduits.map((produit) =>
-        produit.id === id
-          ? {
-              ...produit,
-              ...donnees,
-            }
-          : produit
-      )
-    );
   }
 
-  function supprimerProduit(id) {
+  async function supprimerProduit(id) {
     if (!estAdministrateur) {
       alert("Seul l'Administrateur peut supprimer les produits.");
       return;
     }
 
-    const produitExiste = produits.some((produit) => produit.id === id);
+    try {
+      await apiRequest(`/produits/${id}`, {
+        method: "DELETE",
+      });
 
-    if (!produitExiste) {
-      alert("Produit introuvable.");
-      return;
+      setProduits((anciensProduits) =>
+        anciensProduits.filter(
+          (produit) => Number(produit.id) !== Number(id)
+        )
+      );
+
+      alert("Produit supprimé avec succès.");
+    } catch (error) {
+      alert(error.message);
     }
-
-    setProduits((anciensProduits) =>
-      anciensProduits.filter((produit) => produit.id !== id)
-    );
-
-    alert("Produit supprimé avec succès.");
   }
 
   // VÉRIFICATION DES DROITS COMMERCIAUX

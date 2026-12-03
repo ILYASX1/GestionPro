@@ -47,3 +47,4 @@ class Produit extends Model
         return $this->hasMany(FactureDetail::class);
     }
 }
+

@@ -216,34 +216,39 @@ function Relances({
           }}
           className="formulaire-relance"
         >
-          <label>Facture à relancer</label>
 
-          <select
-            value={factureSelectionnee}
-            onChange={(e) => setFactureSelectionnee(e.target.value)}
-            required
-          >
-            <option value="">Sélectionner une facture</option>
+          <div className="champ-relance">
+            <label htmlFor="facture-relance">Facture à relancer</label>
+            <select
+              id="facture-relance"
+              value={factureSelectionnee}
+              onChange={(e) => setFactureSelectionnee(e.target.value)}
+              required
+            >
+              <option value="">Sélectionner une facture</option>
+              {facturesARelancer.map((facture) => (
+                <option key={facture.id} value={facture.id}>
+                  {facture.numero} — {formaterMontant(montantRestant(facture))}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            {facturesARelancer.map((facture) => (
-              <option key={facture.id} value={facture.id}>
-                {facture.numero} — {formaterMontant(montantRestant(facture))} DH
-              </option>
-            ))}
-          </select>
-
-          <label>Date de relance</label>
-
-          <input
-            type="date"
-            value={dateRelance}
-            onChange={(e) => setDateRelance(e.target.value)}
-            required
-          />
+          <div className="champ-relance">
+            <label htmlFor="date-relance">Date de relance</label>
+            <input
+              id="date-relance"
+              type="date"
+              value={dateRelance}
+              onChange={(e) => setDateRelance(e.target.value)}
+              required
+            />
+          </div>
 
           <button type="submit" className="bouton">
             Ajouter une relance
           </button>
+
         </form>
       )}
 

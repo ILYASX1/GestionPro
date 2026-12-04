@@ -3964,3 +3964,110 @@ a:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+/* Formulaire de création des relances */
+.formulaire-relance {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.5fr) minmax(200px, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+  width: 100%;
+  margin: 20px 0;
+}
+
+.champ-relance {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.champ-relance label {
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.champ-relance input,
+.champ-relance select {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #1e293b;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.champ-relance input:focus,
+.champ-relance select:focus {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.formulaire-relance > button {
+  height: 46px;
+  white-space: nowrap;
+}
+
+/* Responsive */
+@media (max-width: 850px) {
+  .formulaire-relance {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .formulaire-relance > button {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 550px) {
+  .formulaire-relance {
+    grid-template-columns: 1fr;
+  }
+
+  .formulaire-relance > button {
+    grid-column: auto;
+    width: 100%;
+  }
+}
+
+/* Relances table improvements */
+.table-responsive table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table-responsive th,
+.table-responsive td {
+  padding: 16px 14px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.table-responsive td:nth-child(3) {
+  min-width: 140px;
+  font-weight: 600;
+}
+
+/* Status dropdown */
+.table-responsive td select {
+  min-height: 38px;
+  padding: 7px 28px 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background-color: #fff;
+  color: #334155;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+}
+
+.table-responsive td select:focus {
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}

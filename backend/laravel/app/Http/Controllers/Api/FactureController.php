@@ -25,7 +25,10 @@ class FactureController extends Controller
         $like = $this->like($request);
 
         $factures = Facture::query()
-            ->where('user_id', $request->user()->id)
+            ->when(
+                $request->user()->role === 'gestionnaire',
+                fn ($query) => $query->where('user_id', $request->user()->id)
+            )
             ->when($like, fn ($query) => $query->where(function ($query) use ($like) {
                 $query->where('numero', 'like', $like)
                     ->orWhere('client_nom', 'like', $like)
@@ -36,7 +39,7 @@ class FactureController extends Controller
             ->when($request->filled('client_id'), fn ($query) => $query->where('client_id', (int) $request->query('client_id')))
             ->when($request->filled('date_from'), fn ($query) => $query->whereDate('date_emission', '>=', $request->query('date_from')))
             ->when($request->filled('date_to'), fn ($query) => $query->whereDate('date_emission', '<=', $request->query('date_to')))
-            ->with(['client', 'details'])
+            ->with(['client', 'details', 'devis'])
             ->withSum('paiements', 'montant')
             ->orderByDesc('date_emission')
             ->orderByDesc('id')
@@ -56,7 +59,9 @@ class FactureController extends Controller
 
     public function show(Request $request, Facture $facture): FactureResource
     {
-        $this->ensureOwner($request, $facture);
+        if ($request->user()->role === 'gestionnaire') {
+            $this->ensureOwner($request, $facture);
+        }
 
         $facture->load(['client', 'details', 'paiements', 'relances.facture.client', 'devis'])
             ->loadSum('paiements', 'montant');

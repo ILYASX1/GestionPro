@@ -12,7 +12,6 @@ import Inscription from "./pages/Inscription";
 import MonCompte from "./pages/MonCompte";
 
 import {
-  facturesInitiales,
   paiementsInitiaux,
 } from "./data/data";
 
@@ -84,7 +83,7 @@ function App() {
   const [pageActive, setPageActive] = useState("Accueil");
 
   const [clients, setClients] = useState([]);
-  const [factures, setFactures] = useState(facturesInitiales);
+  const [factures, setFactures] = useState([]);
   const [devis, setDevis] = useState([]);
   const [paiements, setPaiements] = useState(paiementsInitiaux);
   const [produits, setProduits] = useState([]);
@@ -222,6 +221,50 @@ function App() {
   }
 
   chargerDevis();
+}, [utilisateurConnecte]);
+
+  useEffect(() => {
+  if (!utilisateurConnecte) {
+    setFactures([]);
+    return;
+  }
+
+  async function chargerFactures() {
+    try {
+      const response = await apiRequest("/factures");
+
+      setFactures(
+        response.data.map((item) => ({
+          ...item,
+          clientId: item.client_id,
+          devisId: item.devis_id,
+          devisNumero: item.devis?.numero || "",
+          date: item.date_emission,
+          dateEcheance: item.date_echeance,
+          clientSnapshot: {
+            nom: item.client_snapshot?.nom || "",
+            prenom: item.client_snapshot?.prenom || "",
+            entreprise: item.client_snapshot?.entreprise || "",
+            email: item.client_snapshot?.email || "",
+            telephone: item.client_snapshot?.telephone || "",
+            adresse: item.client_snapshot?.adresse || "",
+          },
+          lignes: (item.details || []).map((ligne) => ({
+            ...ligne,
+            produitId: ligne.produit_id,
+            prixCatalogue: ligne.prix_catalogue,
+            prixUnitaire: ligne.prix_unitaire,
+            carteGraphique: ligne.carte_graphique || "",
+            tailleEcran: ligne.taille_ecran || "",
+          })),
+        }))
+      );
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  chargerFactures();
 }, [utilisateurConnecte]);
 
 useEffect(() => {
@@ -1045,20 +1088,66 @@ async function ajouterAdministrateur(nouveauCompte) {
 
   // GESTION DES FACTURES
 
-  function ajouterFacture(facture) {
+  async function ajouterFacture(facture) {
     if (!autoriserModificationClient(facture.clientId)) return;
 
-    setFactures((anciennesFactures) => [
-      ...anciennesFactures,
-      facture,
-    ]);
+    try {
+      const response = await apiRequest("/factures", {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: facture.clientId,
+          date_emission: facture.dateEmission,
+          date_echeance: facture.dateEcheance,
 
-    ajouterNotification(
-      "Nouvelle facture",
-      `La facture ${facture.numero || ""} a été créée.`,
-      facture.clientId
-    );
-  }
+          details: facture.lignes.map((ligne) => ({
+            produit_id: ligne.produitId,
+            nom: ligne.nom,
+            reference: ligne.reference,
+            marque: ligne.marque,
+            processeur: ligne.processeur,
+            ram: ligne.ram,
+            stockage: ligne.stockage,
+            carte_graphique: ligne.carteGraphique,
+            taille_ecran: ligne.tailleEcran,
+            prix_catalogue: ligne.prixCatalogue,
+            prix_unitaire: ligne.prixUnitaire,
+            quantite: ligne.quantite,
+          })),
+        }),
+      });
+
+      const item = response.data;
+
+      setFactures((anciennesFactures) => [
+        ...anciennesFactures,
+        {
+          ...item,
+          clientId: item.client_id,
+          devisId: item.devis_id,
+          date: item.date_emission,
+          dateEcheance: item.date_echeance,
+          lignes: (item.details || []).map((ligne) => ({
+            ...ligne,
+            produitId: ligne.produit_id,
+            prixCatalogue: ligne.prix_catalogue,
+            prixUnitaire: ligne.prix_unitaire,
+            carteGraphique: ligne.carte_graphique || "",
+            tailleEcran: ligne.taille_ecran || "",
+          })),
+        },
+      ]);
+
+      ajouterNotification(
+        "Nouvelle facture",
+        `La facture ${item.numero || ""} a été créée.`,
+        facture.clientId
+      );
+
+      alert("Facture créée avec succès !");
+    } catch (error) {
+      alert(error.message);
+    }
+}
 
     // CONVERSION D'UN DEVIS EN FACTURE
   // Échéance automatique fixée à 30 jours.
@@ -1136,8 +1225,10 @@ async function ajouterAdministrateur(nouveauCompte) {
     }
   }
 
-  function modifierFacture(id, donnees) {
-    const facture = factures.find((item) => item.id === id);
+  async function modifierFacture(id, donnees) {
+    const facture = factures.find(
+      (item) => String(item.id) === String(id)
+    );
 
     if (!facture) return;
 
@@ -1151,39 +1242,61 @@ async function ajouterAdministrateur(nouveauCompte) {
       return;
     }
 
-    setFactures((anciennesFactures) =>
-      anciennesFactures.map((item) =>
-        item.id === id
-          ? { ...item, ...donnees, id: item.id }
-          : item
-      )
-    );
-  }
+    try {
+      const response = await apiRequest(`/factures/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          client_id: donnees.clientId,
+          date_emission: donnees.dateEmission,
+          date_echeance: donnees.dateEcheance,
 
-  function supprimerFacture(id) {
-    const facture = factures.find((item) => item.id === id);
+          details: donnees.lignes.map((ligne) => ({
+            produit_id: ligne.produitId,
+            nom: ligne.nom,
+            reference: ligne.reference,
+            marque: ligne.marque,
+            processeur: ligne.processeur,
+            ram: ligne.ram,
+            stockage: ligne.stockage,
+            carte_graphique: ligne.carteGraphique,
+            taille_ecran: ligne.tailleEcran,
+            prix_catalogue: ligne.prixCatalogue,
+            prix_unitaire: ligne.prixUnitaire,
+            quantite: ligne.quantite,
+          })),
+        }),
+      });
 
-    if (!facture) return;
+      const item = response.data;
 
-    if (!autoriserModificationClient(facture.clientId)) return;
-
-    if (paiements.some((paiement) => paiement.factureId === id)) {
-      alert(
-        "Impossible de supprimer cette facture : elle possède un paiement associé."
+      setFactures((anciennesFactures) =>
+        anciennesFactures.map((ancienne) =>
+          String(ancienne.id) === String(id)
+            ? {
+                ...ancienne,
+                ...item,
+                clientId: item.client_id,
+                date: item.date_emission,
+                dateEcheance: item.date_echeance,
+                lignes: (item.details || []).map((ligne) => ({
+                  ...ligne,
+                  produitId: ligne.produit_id,
+                  prixCatalogue: ligne.prix_catalogue,
+                  prixUnitaire: ligne.prix_unitaire,
+                  carteGraphique: ligne.carte_graphique || "",
+                  tailleEcran: ligne.taille_ecran || "",
+                })),
+              }
+            : ancienne
+        )
       );
-      return;
+
+      alert("Facture modifiée avec succès !");
+    } catch (error) {
+      alert(error.message);
     }
-
-    const confirmation = window.confirm(
-      `Voulez-vous vraiment supprimer la facture ${facture.numero} ?`
-    );
-
-    if (!confirmation) return;
-
-    setFactures((anciennesFactures) =>
-      anciennesFactures.filter((item) => item.id !== id)
-    );
   }
+
 
   // GESTION DES DEVIS
 
@@ -1280,6 +1393,42 @@ async function ajouterAdministrateur(nouveauCompte) {
       alert(error.message);
     }
   }
+
+  async function changerStatutFacture(id, nouveauStatut) {
+  const factureSelectionnee = factures.find(
+    (item) => String(item.id) === String(id)
+  );
+
+  if (!factureSelectionnee) return;
+
+  if (!autoriserModificationClient(factureSelectionnee.clientId)) {
+    return;
+  }
+
+  try {
+    const response = await apiRequest(`/factures/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        statut: nouveauStatut,
+      }),
+    });
+
+    const item = response.data;
+
+    setFactures((anciennesFactures) =>
+      anciennesFactures.map((ancienne) =>
+        String(ancienne.id) === String(id)
+          ? {
+              ...ancienne,
+              statut: item.statut,
+            }
+          : ancienne
+      )
+    );
+  } catch (error) {
+    alert(error.message);
+  }
+}
 
   async function modifierDevis(id, donnees) {
     const devisSelectionne = devis.find(
@@ -1622,9 +1771,10 @@ async function ajouterAdministrateur(nouveauCompte) {
           <Factures
             factures={facturesVisibles}
             clients={clientsVisibles}
+            produits={produits}
             ajouterFacture={ajouterFacture}
             modifierFacture={modifierFacture}
-            supprimerFacture={supprimerFacture}
+            changerStatutFacture={changerStatutFacture}
             lectureSeule={estAdministrateur}
           />
         );

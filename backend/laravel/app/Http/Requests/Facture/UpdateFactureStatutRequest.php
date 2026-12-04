@@ -13,7 +13,8 @@ class UpdateFactureStatutRequest extends FormRequest
     {
         $facture = $this->route('facture');
 
-        return $facture instanceof Facture
+        return $this->user()?->role === 'gestionnaire'
+            && $facture instanceof Facture
             && (int) $facture->user_id === (int) $this->user()->id;
     }
 

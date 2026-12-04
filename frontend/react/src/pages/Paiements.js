@@ -77,7 +77,9 @@ function Paiements({
   }
 
   const facturesEnAttente = factures.filter(
-    (facture) => montantRestant(facture) > 0
+    (facture) =>
+      facture.statut !== "Annulée" &&
+      montantRestant(facture) > 0
   );
 
   const factureSelectionnee = paiementEnCours

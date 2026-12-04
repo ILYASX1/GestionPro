@@ -4,13 +4,14 @@ import { exporterDocumentPDF } from "../utils/exportPdf";
 function Factures({
   factures,
   clients,
+  produits,
   ajouterFacture,
   modifierFacture,
-  supprimerFacture,
+  changerStatutFacture,
   lectureSeule = false,
 }) {
   const [clientId, setClientId] = useState("");
-  const [montant, setMontant] = useState("");
+  const [lignes, setLignes] = useState([]);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [dateEcheance, setDateEcheance] = useState("");
   const [factureEnCours, setFactureEnCours] = useState(null);
@@ -31,6 +32,47 @@ function Factures({
   function calculerTotalLigne(ligne) {
     return Number(ligne.quantite || 0) * Number(ligne.prixUnitaire || 0);
   }
+
+  function calculerTotalFacture() {
+  return lignes.reduce(
+    (total, ligne) => total + calculerTotalLigne(ligne),
+    0
+  );
+}
+
+  function ajouterProduitAuFacture(produit) {
+  setLignes((anciennesLignes) => {
+    const ligneExistante = anciennesLignes.find(
+      (ligne) => ligne.produitId === produit.id
+    );
+
+    if (ligneExistante) {
+      return anciennesLignes.map((ligne) =>
+        ligne.produitId === produit.id
+          ? { ...ligne, quantite: Number(ligne.quantite) + 1 }
+          : ligne
+      );
+    }
+
+    return [
+      ...anciennesLignes,
+      {
+        produitId: produit.id,
+        nom: produit.nom,
+        reference: produit.reference,
+        marque: produit.marque,
+        processeur: produit.processeur,
+        ram: produit.ram,
+        stockage: produit.stockage,
+        carteGraphique: produit.carteGraphique || "",
+        tailleEcran: produit.tailleEcran || "",
+        prixCatalogue: Number(produit.prixVente),
+        prixUnitaire: Number(produit.prixVente),
+        quantite: 1,
+      },
+    ];
+  });
+}
 
   function nomClient(facture) {
     if (facture.clientSnapshot?.nom) {
@@ -57,7 +99,7 @@ function Factures({
 
   function reinitialiserFormulaire() {
     setClientId("");
-    setMontant("");
+    setLignes([]);
     setDate(new Date().toISOString().slice(0, 10));
     setDateEcheance("");
     setFactureEnCours(null);
@@ -68,8 +110,8 @@ function Factures({
 
     if (lectureSeule) return;
 
-    if (!clientId || Number(montant) <= 0 || !date || !dateEcheance) {
-      alert("Veuillez remplir tous les champs avec des valeurs valides.");
+    if (!clientId || lignes.length === 0 || !date || !dateEcheance) {
+      alert("Veuillez sélectionner un client, au moins un produit et les dates.");
       return;
     }
 
@@ -82,26 +124,42 @@ function Factures({
 
     const donnees = {
       clientId: Number(clientId),
-      montant: Number(montant),
-      date,
+      dateEmission: date,
       dateEcheance,
+      lignes: lignes.map((ligne) => ({
+        ...ligne,
+        quantite: Number(ligne.quantite),
+        prixCatalogue: Number(ligne.prixCatalogue),
+        prixUnitaire: Number(ligne.prixUnitaire),
+      })),
     };
 
     if (factureEnCours) {
       modifierFacture(factureEnCours.id, donnees);
     } else {
-      ajouterFacture({
-        id: Date.now(),
-        numero: `FAC-${Date.now().toString().slice(-6)}`,
-        ...donnees,
-        statut: "En attente",
-      });
-
+      ajouterFacture(donnees);
       setPageActuelle(1);
     }
 
     reinitialiserFormulaire();
   }
+
+  async function annulerFacture(facture) {
+  if (lectureSeule) return;
+
+  if (facture.statut !== "En attente") {
+    alert("Seules les factures en attente peuvent être annulées.");
+    return;
+  }
+
+  const confirmation = window.confirm(
+    `Voulez-vous vraiment annuler la facture ${facture.numero} ?`
+  );
+
+  if (!confirmation) return;
+
+  await changerStatutFacture(facture.id, "Annulée");
+}
 
   function commencerModification(facture) {
     if (lectureSeule) return;
@@ -115,30 +173,11 @@ function Factures({
 
     setFactureEnCours(facture);
     setClientId(String(facture.clientId));
-    setMontant(String(facture.montant));
+    setLignes(facture.lignes || []);
     setDate(facture.date);
     setDateEcheance(facture.dateEcheance || "");
   }
 
-  function gererSuppression(facture) {
-    if (lectureSeule) return;
-
-    const confirmation = window.confirm(
-      `Voulez-vous vraiment supprimer la facture ${facture.numero} ?`
-    );
-
-    if (!confirmation) return;
-
-    supprimerFacture(facture.id);
-
-    if (factureEnCours?.id === facture.id) {
-      reinitialiserFormulaire();
-    }
-
-    if (factureDetaillee?.id === facture.id) {
-      setFactureDetaillee(null);
-    }
-  }
 
   const facturesFiltrees = factures.filter((facture) => {
     const terme = recherche.trim().toLowerCase();
@@ -307,18 +346,66 @@ function Factures({
                 ))}
               </select>
 
-              <label htmlFor="montantFacture">Montant (DH)</label>
+              <label htmlFor="produitFacture">Ajouter un produit</label>
 
-              <input
-                id="montantFacture"
-                type="number"
-                min="0.01"
-                step="0.01"
-                placeholder="Montant en DH"
-                value={montant}
-                onChange={(e) => setMontant(e.target.value)}
-                required
-              />
+              <select
+                id="produitFacture"
+                value=""
+                onChange={(e) => {
+                  const produit = produits.find(
+                    (item) => String(item.id) === e.target.value
+                  );
+
+                  if (produit) ajouterProduitAuFacture(produit);
+                }}
+              >
+                <option value="">Choisir un produit</option>
+
+                {produits.map((produit) => (
+                  <option key={produit.id} value={produit.id}>
+                    {produit.nom} — {produit.prixVente} DH
+                  </option>
+                ))}
+              </select>
+
+              {lignes.length > 0 && (
+                <div className="lignes-document">
+                  <h3>Produits de la facture</h3>
+
+                  {lignes.map((ligne, index) => (
+                    <div key={ligne.produitId} className="ligne-document">
+                      <span>
+                        {ligne.nom} — {ligne.prixUnitaire} DH
+                      </span>
+
+                      <label>
+                        Quantité
+                        <input
+                          type="number"
+                          min="1"
+                          value={ligne.quantite}
+                          onChange={(e) => {
+                            const quantite = Number(e.target.value);
+
+                            setLignes((anciennes) =>
+                              anciennes.map((item, i) =>
+                                i === index ? { ...item, quantite } : item
+                              )
+                            );
+                          }}
+                        />
+                      </label>
+
+                      <strong>{calculerTotalLigne(ligne)} DH</strong>
+                    </div>
+                  ))}
+
+                  <div className="total-document">
+                    <strong>Total de la facture :</strong>
+                    <strong>{calculerTotalFacture().toFixed(2)} DH</strong>
+                  </div>
+                </div>
+              )}
 
               <label htmlFor="dateFacture">Date de facture</label>
 
@@ -487,6 +574,15 @@ function Factures({
                           <>
                             <button
                               type="button"
+                              className="bouton petit bouton-danger"
+                              onClick={() => annulerFacture(facture)}
+                              disabled={facture.statut !== "En attente"}
+                            >
+                              Annuler
+                            </button>
+
+                            <button
+                              type="button"
                               className="bouton petit"
                               onClick={() =>
                                 commencerModification(facture)
@@ -496,14 +592,6 @@ function Factures({
                               }
                             >
                               Modifier
-                            </button>
-
-                            <button
-                              type="button"
-                              className="bouton petit bouton-danger"
-                              onClick={() => gererSuppression(facture)}
-                            >
-                              Supprimer
                             </button>
                           </>
                         )}

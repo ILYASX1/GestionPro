@@ -367,7 +367,7 @@ useEffect(() => {
 }, [utilisateurConnecte]);
 
 
-  const [comptes, setComptes] = useState(() => {
+  const [comptes] = useState(() => {
     try {
       const comptesStockes = JSON.parse(
         localStorage.getItem(CLE_COMPTES) || "[]"
@@ -792,81 +792,45 @@ async function ajouterAdministrateur(nouveauCompte) {
 
   // MODIFICATION DU COMPTE PERSONNEL
 
-  function modifierMonCompte(donnees) {
-    
+
+  async function modifierMonCompte(donnees) {
     if (!utilisateurConnecte) {
       alert("Vous devez être connecté pour modifier votre compte.");
       return false;
     }
 
-    const compteActuel = comptes.find(
-      (compte) => compte.id === utilisateurConnecte.id
-    );
+    try {
+      const response = await apiRequest("/user/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          name: donnees.nom.trim(),
+          email: donnees.email.trim().toLowerCase(),
+          ...(donnees.nouveauMotDePasse
+            ? {
+                current_password: donnees.motDePasseActuel,
+                password: donnees.nouveauMotDePasse,
+              }
+            : {}),
+        }),
+      });
 
-    if (!compteActuel) {
-      alert("Votre compte est introuvable.");
+      const user = response.user;
+
+      setUtilisateurConnecte({
+        id: user.id,
+        nom: user.name,
+        email: user.email,
+        role: user.role,
+      });
+
+      alert(response.message);
+      return true;
+    } catch (error) {
+      alert(error.message);
       return false;
     }
-
-    const emailNormalise = donnees.email.trim().toLowerCase();
-
-    const emailExiste = comptes.some(
-      (compte) =>
-        compte.id !== utilisateurConnecte.id &&
-        compte.email.toLowerCase() === emailNormalise
-    );
-
-    if (emailExiste) {
-      alert("Cette adresse email est déjà utilisée par un autre compte.");
-      return false;
-    }
-
-    const changementMotDePasse = Boolean(
-      donnees.motDePasseActuel || donnees.nouveauMotDePasse
-    );
-
-    if (changementMotDePasse) {
-      if (compteActuel.motDePasse !== donnees.motDePasseActuel) {
-        alert("Votre mot de passe actuel est incorrect.");
-        return false;
-      }
-
-      if (
-        !donnees.nouveauMotDePasse ||
-        donnees.nouveauMotDePasse.length < 6
-      ) {
-        alert("Le nouveau mot de passe doit contenir au moins 6 caractères.");
-        return false;
-      }
-    }
-
-    const compteMisAJour = {
-      ...compteActuel,
-      nom: donnees.nom.trim(),
-      email: emailNormalise,
-      ...(changementMotDePasse
-        ? { motDePasse: donnees.nouveauMotDePasse }
-        : {}),
-    };
-
-    setComptes((anciensComptes) =>
-      anciensComptes.map((compte) =>
-        compte.id === utilisateurConnecte.id
-          ? compteMisAJour
-          : compte
-      )
-    );
-
-    setUtilisateurConnecte({
-      id: compteMisAJour.id,
-      nom: compteMisAJour.nom,
-      email: compteMisAJour.email,
-      role: compteMisAJour.role,
-    });
-
-    alert("Votre compte a été mis à jour avec succès.");
-    return true;
   }
+
 
     // GESTION DES CLIENTS
 

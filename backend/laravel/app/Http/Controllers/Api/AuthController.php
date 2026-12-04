@@ -202,6 +202,44 @@ if (
         ]);
     }
 
+
+// Update authenticated user's personal account
+public function updateProfile(Request $request)
+{
+    $user = $request->user();
+
+    $validated = $request->validate([
+        'name' => 'required|string|max:255',
+        'email' => 'required|email|max:255|unique:users,email,' . $user->id,
+        'current_password' => 'required_with:password|string',
+        'password' => 'nullable|string|min:8',
+    ]);
+
+    // Verify current password when changing password
+    if (!empty($validated['password'])) {
+        if (
+            empty($validated['current_password']) ||
+            !Hash::check($validated['current_password'], $user->password)
+        ) {
+            return response()->json([
+                'message' => 'Le mot de passe actuel est incorrect.',
+            ], 422);
+        }
+
+        $user->password = Hash::make($validated['password']);
+    }
+
+    $user->name = $validated['name'];
+    $user->email = $validated['email'];
+    $user->save();
+
+    return response()->json([
+        'message' => 'Votre compte a été mis à jour avec succès.',
+        'user' => $user->only(['id', 'name', 'email', 'role']),
+    ]);
+}
+
+
     // Login
     public function login(Request $request)
     {

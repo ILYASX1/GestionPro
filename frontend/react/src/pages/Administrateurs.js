@@ -111,7 +111,7 @@ const administrateurs = gestionnaires;
     }
   }
 
-  function confirmerTransfertEtSuppression() {
+ async function confirmerTransfertEtSuppression() {
     if (!suppressionEnCours) return;
 
     if (!destinationId) {
@@ -125,7 +125,7 @@ const administrateurs = gestionnaires;
 
     if (!confirmation) return;
 
-    const supprime = supprimerAdministrateur(
+    const supprime = await supprimerAdministrateur(
       suppressionEnCours.id,
       Number(destinationId)
     );

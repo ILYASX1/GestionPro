@@ -8,7 +8,7 @@ function MonCompte({ utilisateur, modifierCompte, retour }) {
   const [nouveauMotDePasse, setNouveauMotDePasse] = useState("");
   const [confirmationMotDePasse, setConfirmationMotDePasse] = useState("");
 
-  function gererSoumission(e) {
+  async function gererSoumission(e) {
     e.preventDefault();
 
     if (!nom.trim() || !email.trim()) {
@@ -22,8 +22,8 @@ function MonCompte({ utilisateur, modifierCompte, retour }) {
         return;
       }
 
-      if (nouveauMotDePasse.length < 6) {
-        alert("Le nouveau mot de passe doit contenir au moins 6 caractères.");
+      if (nouveauMotDePasse.length < 8) {
+        alert("Le nouveau mot de passe doit contenir au moins 8 caractères.");
         return;
       }
 
@@ -33,7 +33,7 @@ function MonCompte({ utilisateur, modifierCompte, retour }) {
       }
     }
 
-    const succes = modifierCompte({
+    const succes = await modifierCompte({
       nom: nom.trim(),
       email: email.trim(),
       motDePasseActuel,
@@ -143,7 +143,7 @@ function MonCompte({ utilisateur, modifierCompte, retour }) {
                 value={nouveauMotDePasse}
                 onChange={(e) => setNouveauMotDePasse(e.target.value)}
                 autoComplete="new-password"
-                minLength={6}
+                minLength={8}
               />
             </div>
 

@@ -21,6 +21,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/user', fn (Request $request) => $request->user());
+    Route::put('/user/profile', [AuthController::class, 'updateProfile']);
 
     // Réservé aux administrateurs
     Route::middleware('role:administrateur')->group(function () {

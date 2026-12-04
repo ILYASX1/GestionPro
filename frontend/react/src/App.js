@@ -12,7 +12,6 @@ import Inscription from "./pages/Inscription";
 import MonCompte from "./pages/MonCompte";
 
 import {
-  paiementsInitiaux,
 } from "./data/data";
 
 import Accueil from "./pages/Accueil";
@@ -85,7 +84,7 @@ function App() {
   const [clients, setClients] = useState([]);
   const [factures, setFactures] = useState([]);
   const [devis, setDevis] = useState([]);
-  const [paiements, setPaiements] = useState(paiementsInitiaux);
+  const [paiements, setPaiements] = useState([]);
   const [produits, setProduits] = useState([]);
   const [gestionnaires, setGestionnaires] = useState([]);
 
@@ -266,6 +265,30 @@ function App() {
 
   chargerFactures();
 }, [utilisateurConnecte]);
+
+  useEffect(() => {
+    if (!utilisateurConnecte) {
+      setPaiements([]);
+      return;
+    }
+
+    async function chargerPaiements() {
+      try {
+        const response = await apiRequest("/paiements");
+
+        setPaiements(
+          response.data.map((item) => ({
+            ...item,
+            factureId: Number(item.facture_id),
+          }))
+        );
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    chargerPaiements();
+  }, [utilisateurConnecte]);
 
 useEffect(() => {
   if (!utilisateurConnecte) return;
@@ -1543,40 +1566,10 @@ async function ajouterAdministrateur(nouveauCompte) {
 
     // GESTION DES PAIEMENTS
 
-  function actualiserStatutFacture(factureId, listePaiements) {
+
+  async function ajouterPaiement(paiement) {
     const facture = factures.find(
-      (item) => item.id === factureId
-    );
-
-    if (!facture) return;
-
-    const totalPaye = listePaiements
-      .filter((paiement) => paiement.factureId === factureId)
-      .reduce(
-        (total, paiement) => total + Number(paiement.montant),
-        0
-      );
-
-    let nouveauStatut = "En attente";
-
-    if (totalPaye >= Number(facture.montant)) {
-      nouveauStatut = "Payée";
-    } else if (totalPaye > 0) {
-      nouveauStatut = "Partiellement payée";
-    }
-
-    setFactures((anciennesFactures) =>
-      anciennesFactures.map((item) =>
-        item.id === factureId
-          ? { ...item, statut: nouveauStatut }
-          : item
-      )
-    );
-  }
-
-  function ajouterPaiement(paiement) {
-    const facture = factures.find(
-      (item) => item.id === paiement.factureId
+      (item) => String(item.id) === String(paiement.factureId)
     );
 
     if (!facture) {
@@ -1586,131 +1579,159 @@ async function ajouterAdministrateur(nouveauCompte) {
 
     if (!autoriserModificationClient(facture.clientId)) return;
 
-    const totalDejaPaye = paiements
-      .filter((item) => item.factureId === paiement.factureId)
-      .reduce(
-        (total, item) => total + Number(item.montant),
-        0
+    try {
+      const response = await apiRequest("/paiements", {
+        method: "POST",
+        body: JSON.stringify({
+          facture_id: paiement.factureId,
+          montant: paiement.montant,
+          date: paiement.date,
+          mode: paiement.mode,
+        }),
+      });
+
+      const item = response.data;
+
+      const nouveauPaiement = {
+        ...item,
+        factureId: Number(item.facture_id),
+      };
+
+      setPaiements((anciens) => [
+        ...anciens,
+        nouveauPaiement,
+      ]);
+
+      // Synchroniser le statut de la facture avec Laravel
+      if (item.facture) {
+        setFactures((anciennes) =>
+          anciennes.map((ancienne) =>
+            String(ancienne.id) === String(item.facture.id)
+              ? {
+                  ...ancienne,
+                  statut: item.facture.statut,
+                }
+              : ancienne
+          )
+        );
+      }
+
+      ajouterNotification(
+        "Paiement enregistré",
+        `Un paiement de ${Number(item.montant).toFixed(2)} DH a été enregistré pour la facture ${facture.numero || ""}.`,
+        facture.clientId
       );
 
-    const montantRestant =
-      Number(facture.montant) - totalDejaPaye;
-
-    if (
-      Number(paiement.montant) <= 0 ||
-      Number(paiement.montant) > montantRestant
-    ) {
-      alert(
-        `Le montant ne peut pas dépasser le reste à payer : ${montantRestant} DH.`
-      );
-      return;
+      alert("Paiement enregistré avec succès !");
+    } catch (error) {
+      alert(error.message);
     }
-
-    const nouveauxPaiements = [
-      ...paiements,
-      paiement,
-    ];
-
-    setPaiements(nouveauxPaiements);
-
-    actualiserStatutFacture(
-      paiement.factureId,
-      nouveauxPaiements
-    );
-
-    ajouterNotification(
-      "Paiement enregistré",
-      `Un paiement de ${Number(paiement.montant).toFixed(2)} DH a été enregistré pour la facture ${facture.numero || ""}.`,
-      facture.clientId
-    );
   }
 
-  function modifierPaiement(id, donnees) {
-    const paiement = paiements.find((item) => item.id === id);
+async function modifierPaiement(id, donnees) {
+  const paiement = paiements.find(
+    (item) => String(item.id) === String(id)
+  );
 
-    if (!paiement) return;
+  if (!paiement) return;
 
-    const facture = factures.find(
-      (item) => item.id === paiement.factureId
-    );
+  const facture = factures.find(
+    (item) => String(item.id) === String(paiement.factureId)
+  );
 
-    if (!facture) {
-      alert("La facture associée à ce paiement est introuvable.");
-      return;
-    }
+  if (!facture) {
+    alert("La facture associée à ce paiement est introuvable.");
+    return;
+  }
 
-    if (!autoriserModificationClient(facture.clientId)) return;
+  if (!autoriserModificationClient(facture.clientId)) return;
 
-    const totalAutresPaiements = paiements
-      .filter(
-        (item) =>
-          item.factureId === paiement.factureId &&
-          item.id !== id
+  try {
+    const response = await apiRequest(`/paiements/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        montant: donnees.montant,
+        date: donnees.date,
+        mode: donnees.mode,
+      }),
+    });
+
+    const item = response.data;
+
+    setPaiements((anciens) =>
+      anciens.map((ancienne) =>
+        String(ancienne.id) === String(id)
+          ? {
+              ...item,
+              factureId: Number(item.facture_id),
+            }
+          : ancienne
       )
-      .reduce(
-        (total, item) => total + Number(item.montant),
-        0
+    );
+
+    if (item.facture) {
+      setFactures((anciennes) =>
+        anciennes.map((ancienne) =>
+          String(ancienne.id) === String(item.facture.id)
+            ? {
+                ...ancienne,
+                statut: item.facture.statut,
+              }
+            : ancienne
+        )
       );
-
-    const nouveauMontant = Number(donnees.montant);
-
-    if (
-      nouveauMontant <= 0 ||
-      totalAutresPaiements + nouveauMontant >
-        Number(facture.montant)
-    ) {
-      const montantMaximum =
-        Number(facture.montant) - totalAutresPaiements;
-
-      alert(
-        `Le montant maximum autorisé pour ce paiement est de ${montantMaximum} DH.`
-      );
-      return;
     }
 
-    const nouveauxPaiements = paiements.map((item) =>
-      item.id === id
-        ? {
-            ...item,
-            ...donnees,
-            id: item.id,
-            factureId: item.factureId,
-            montant: nouveauMontant,
-          }
-        : item
-    );
-
-    setPaiements(nouveauxPaiements);
-
-    actualiserStatutFacture(
-      paiement.factureId,
-      nouveauxPaiements
-    );
+    alert("Paiement modifié avec succès !");
+  } catch (error) {
+    alert(error.message);
   }
+}
 
-  function supprimerPaiement(id) {
-    const paiement = paiements.find((item) => item.id === id);
+  async function supprimerPaiement(id) {
+    const paiement = paiements.find(
+      (item) => String(item.id) === String(id)
+    );
 
     if (!paiement) return;
 
     const facture = factures.find(
-      (item) => item.id === paiement.factureId
+      (item) => String(item.id) === String(paiement.factureId)
     );
 
     if (!facture) return;
 
     if (!autoriserModificationClient(facture.clientId)) return;
 
-    const nouveauxPaiements = paiements.filter(
-      (item) => item.id !== id
-    );
+    try {
+      await apiRequest(`/paiements/${id}`, {
+        method: "DELETE",
+      });
 
-    setPaiements(nouveauxPaiements);
+      setPaiements((anciens) =>
+        anciens.filter(
+          (item) => String(item.id) !== String(id)
+        )
+      );
 
-    actualiserStatutFacture(
-      paiement.factureId,
-      nouveauxPaiements
-    );
+      // Récupérer le statut recalculé par Laravel
+      const response = await apiRequest(`/factures/${facture.id}`);
+
+      setFactures((anciennes) =>
+        anciennes.map((ancienne) =>
+          String(ancienne.id) === String(facture.id)
+            ? {
+                ...ancienne,
+                statut: response.data.statut,
+              }
+            : ancienne
+        )
+      );
+
+      alert("Paiement supprimé avec succès !");
+    } catch (error) {
+      alert(error.message);
+    }
   }
 
     // AFFICHAGE DES PAGES

@@ -13,7 +13,8 @@ class UpdatePaiementRequest extends FormRequest
     {
         $paiement = $this->route('paiement');
 
-        return $paiement instanceof Paiement
+        return $this->user()?->role === 'gestionnaire'
+            && $paiement instanceof Paiement
             && $paiement->facture !== null
             && (int) $paiement->facture->user_id === (int) $this->user()->id;
     }

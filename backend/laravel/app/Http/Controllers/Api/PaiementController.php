@@ -24,7 +24,13 @@ class PaiementController extends Controller
         $like = $this->like($request);
 
         $paiements = Paiement::query()
-            ->whereHas('facture', fn ($query) => $query->where('user_id', $request->user()->id))
+            ->when(
+                $request->user()->role === 'gestionnaire',
+                fn ($query) => $query->whereHas(
+                    'facture',
+                    fn ($facture) => $facture->where('user_id', $request->user()->id)
+                )
+            )
             ->when($like, fn ($query) => $query->whereHas('facture', fn ($facture) => $facture
                 ->where('numero', 'like', $like)
                 ->orWhere('client_nom', 'like', $like)
@@ -52,7 +58,9 @@ class PaiementController extends Controller
 
     public function show(Request $request, Paiement $paiement): PaiementResource
     {
-        $this->ensureOwner($request, $paiement);
+        if ($request->user()->role === 'gestionnaire') {
+            $this->ensureOwner($request, $paiement);
+        }
 
         $paiement->load('facture');
 
@@ -68,12 +76,18 @@ class PaiementController extends Controller
 
     public function destroy(Request $request, Paiement $paiement): JsonResponse
     {
+        abort_unless(
+            $request->user()?->role === 'gestionnaire',
+            403,
+            "Seul un gestionnaire peut supprimer un paiement."
+        );
+
         $this->ensureOwner($request, $paiement);
 
         $this->paiementService->delete($paiement);
 
         return response()->json(null, 204);
-    }
+    }   
 
     private function ensureOwner(Request $request, Paiement $paiement): void
     {

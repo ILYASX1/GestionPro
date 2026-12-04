@@ -18,9 +18,9 @@ class NotificationController extends Controller
     {
         $query = Notification::query()
             ->where('user_id', $request->user()->id)
-            ->when($request->query('lue') === '1' || $request->query('lue') === 'true', fn ($q) => $q->where('lue', true))
-            ->when($request->query('lue') === '0' || $request->query('lue') === 'false', fn ($q) => $q->where('lue', false))
-            ->when($request->boolean('non_lues'), fn ($q) => $q->where('lue', false))
+            ->when($request->query('lue') === '1' || $request->query('lue') === 'true', fn($q) => $q->where('lue', true))
+            ->when($request->query('lue') === '0' || $request->query('lue') === 'false', fn($q) => $q->where('lue', false))
+            ->when($request->boolean('non_lues'), fn($q) => $q->where('lue', false))
             ->with('client')
             ->orderByDesc('created_at')
             ->orderByDesc('id');

@@ -13,7 +13,8 @@ class UpdateRelanceRequest extends FormRequest
     {
         $relance = $this->route('relance');
 
-        return $relance instanceof Relance
+        return $this->user()?->role === 'gestionnaire'
+            && $relance instanceof Relance
             && $relance->facture !== null
             && (int) $relance->facture->user_id === (int) $this->user()->id;
     }

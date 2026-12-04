@@ -1,11 +1,19 @@
+import { useState } from "react";
 import { exporterDocumentPDF } from "../utils/exportPdf";
 
 function Relances({
   factures,
   clients,
   paiements,
+  relances = [],
+  onAjouterRelance,
+  onModifierRelance,
+  onSupprimerRelance,
   lectureSeule = false,
 }) {
+  const [factureSelectionnee, setFactureSelectionnee] = useState("");
+  const [dateRelance, setDateRelance] = useState("");
+  
   function convertirEnNombre(valeur) {
     const nombre = Number(valeur);
     return Number.isFinite(nombre) ? nombre : 0;
@@ -86,36 +94,13 @@ function Relances({
     return echeance < aujourdHui ? "En retard" : "À relancer";
   }
 
-  function classeStatutRelance(facture) {
-    return statutRelance(facture) === "En retard"
-      ? "badge attente"
-      : "badge";
-  }
 
   const facturesARelancer = factures.filter(
     (facture) =>
       !factureAnnulee(facture) && montantRestant(facture) > 0
   );
 
-  function preparerRelance(facture) {
-    if (lectureSeule) return;
 
-    const client = informationsClient(facture);
-    const montantPaye = totalPaye(facture);
-    const restant = montantRestant(facture);
-
-    alert(
-      `Relance préparée !\n\n` +
-        `Référence : REL-${facture.numero || facture.id}\n` +
-        `Facture : ${facture.numero}\n` +
-        `Client : ${client.nom}\n` +
-        `Email : ${client.email}\n` +
-        `Montant facture : ${formaterMontant(facture.montant)}\n` +
-        `Montant déjà payé : ${formaterMontant(montantPaye)}\n` +
-        `Montant restant : ${formaterMontant(restant)}\n\n` +
-        `Ceci est une simulation. Aucun email n'a été envoyé.`
-    );
-  }
 
   function exporterRelancePDF(facture) {
     const client = informationsClient(facture);
@@ -211,6 +196,57 @@ function Relances({
           Factures à relancer ({facturesARelancer.length})
         </h2>
 
+        {!lectureSeule && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+
+            if (!factureSelectionnee || !dateRelance) {
+              alert("Veuillez sélectionner une facture et une date.");
+              return;
+            }
+
+            await onAjouterRelance({
+              factureId: factureSelectionnee,
+              dateRelance,
+            });
+
+            setFactureSelectionnee("");
+            setDateRelance("");
+          }}
+          className="formulaire-relance"
+        >
+          <label>Facture à relancer</label>
+
+          <select
+            value={factureSelectionnee}
+            onChange={(e) => setFactureSelectionnee(e.target.value)}
+            required
+          >
+            <option value="">Sélectionner une facture</option>
+
+            {facturesARelancer.map((facture) => (
+              <option key={facture.id} value={facture.id}>
+                {facture.numero} — {formaterMontant(montantRestant(facture))} DH
+              </option>
+            ))}
+          </select>
+
+          <label>Date de relance</label>
+
+          <input
+            type="date"
+            value={dateRelance}
+            onChange={(e) => setDateRelance(e.target.value)}
+            required
+          />
+
+          <button type="submit" className="bouton">
+            Ajouter une relance
+          </button>
+        </form>
+      )}
+
         {facturesARelancer.length === 0 ? (
           <p className="message-succes">
             Toutes les factures éligibles sont entièrement payées.
@@ -234,54 +270,94 @@ function Relances({
               </thead>
 
               <tbody>
-                {facturesARelancer.map((facture) => {
-                  const client = informationsClient(facture);
-                  const montantPaye = totalPaye(facture);
-                  const restant = montantRestant(facture);
+                {relances
+                  .filter((relance) => {
+                    const facture = factures.find(
+                      (item) => String(item.id) === String(relance.factureId)
+                    );
 
-                  return (
-                    <tr key={facture.id}>
-                      <td>REL-{facture.numero || facture.id}</td>
-                      <td>{client.nom}</td>
-                      <td>{facture.numero}</td>
-                      <td>{formaterMontant(facture.montant)}</td>
-                      <td>{formaterMontant(montantPaye)}</td>
-                      <td>
-                        <strong>{formaterMontant(restant)}</strong>
-                      </td>
-                      <td>{facture.dateEcheance || "Non définie"}</td>
-                      <td>
-                        {new Date().toLocaleDateString("fr-FR")}
-                      </td>
-                      <td>
-                        <span className={classeStatutRelance(facture)}>
-                          {statutRelance(facture)}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="actions-facture">
-                          <button
-                            type="button"
-                            className="bouton petit bouton-pdf"
-                            onClick={() => exporterRelancePDF(facture)}
-                          >
-                            PDF
-                          </button>
+                    return (
+                      facture &&
+                      !factureAnnulee(facture) &&
+                      montantRestant(facture) > 0
+                    );
+                  })
+                  .map((relance) => {
+                    const facture = factures.find(
+                      (item) => String(item.id) === String(relance.factureId)
+                    );
 
-                          {!lectureSeule && (
+                    const client = informationsClient(facture);
+                    const montantPaye = totalPaye(facture);
+                    const restant = montantRestant(facture);
+
+                    return (
+                      <tr key={relance.id}>
+                        <td>REL-{relance.id}</td>
+                        <td>{client.nom}</td>
+                        <td>{facture.numero}</td>
+                        <td>{formaterMontant(facture.montant)}</td>
+                        <td>{formaterMontant(montantPaye)}</td>
+                        <td>
+                          <strong>{formaterMontant(restant)}</strong>
+                        </td>
+                        <td>{facture.dateEcheance || "Non définie"}</td>
+                        <td>
+                          {relance.dateRelance
+                            ? new Date(relance.dateRelance).toLocaleDateString("fr-FR")
+                            : "Non définie"}
+                        </td>
+                        <td>
+                          {lectureSeule ? (
+                            relance.statut
+                          ) : (
+                            <select
+                              value={relance.statut}
+                              onChange={(e) =>
+                                onModifierRelance(relance.id, e.target.value)
+                              }
+                            >
+                              <option value={relance.statut}>
+                                {relance.statut}
+                              </option>
+
+                              {(relance.statut === "En attente"
+                                ? ["Envoyée", "Traitée", "Annulée"]
+                                : relance.statut === "Envoyée"
+                                  ? ["Traitée", "Annulée"]
+                                  : []
+                              ).map((statut) => (
+                                <option key={statut} value={statut}>
+                                  {statut}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </td>
+                        <td>
+                          <div className="actions-facture">
                             <button
                               type="button"
-                              className="bouton petit"
-                              onClick={() => preparerRelance(facture)}
+                              className="bouton petit bouton-pdf"
+                              onClick={() => exporterRelancePDF(facture)}
                             >
-                              Préparer la relance
+                              PDF
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+
+                            {!lectureSeule && (
+                              <button
+                                type="button"
+                                className="bouton petit bouton-danger"
+                                onClick={() => onSupprimerRelance(relance.id)}
+                              >
+                                Supprimer
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>

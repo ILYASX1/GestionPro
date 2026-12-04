@@ -27,7 +27,13 @@ class RelanceController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $relances = Relance::query()
-            ->whereHas('facture', fn ($query) => $query->where('user_id', $request->user()->id))
+            ->when(
+                $request->user()->role === 'gestionnaire',
+                fn ($query) => $query->whereHas(
+                    'facture',
+                    fn ($facture) => $facture->where('user_id', $request->user()->id)
+                )
+            )
             ->when($request->filled('facture_id'), fn ($query) => $query->where('facture_id', (int) $request->query('facture_id')))
             ->when($request->filled('statut'), fn ($query) => $query->where('statut', $request->query('statut')))
             ->with('facture.client')
@@ -77,7 +83,9 @@ class RelanceController extends Controller
 
     public function show(Request $request, Relance $relance): RelanceResource
     {
-        $this->ensureOwner($request, $relance);
+        if ($request->user()->role === 'gestionnaire') {
+            $this->ensureOwner($request, $relance);
+        }
 
         $relance->load('facture.client');
 
@@ -106,6 +114,12 @@ class RelanceController extends Controller
 
     public function destroy(Request $request, Relance $relance): JsonResponse
     {
+        abort_unless(
+            $request->user()?->role === 'gestionnaire',
+            403,
+            "Seul un gestionnaire peut supprimer une relance."
+        );
+
         $this->ensureOwner($request, $relance);
 
         $relance->delete();

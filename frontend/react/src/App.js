@@ -85,6 +85,7 @@ function App() {
   const [factures, setFactures] = useState([]);
   const [devis, setDevis] = useState([]);
   const [paiements, setPaiements] = useState([]);
+  const [relances, setRelances] = useState([]);
   const [produits, setProduits] = useState([]);
   const [gestionnaires, setGestionnaires] = useState([]);
 
@@ -290,6 +291,59 @@ function App() {
     chargerPaiements();
   }, [utilisateurConnecte]);
 
+  useEffect(() => {
+    if (!utilisateurConnecte) {
+      setRelances([]);
+      return;
+    }
+
+    async function chargerRelances() {
+      try {
+        const response = await apiRequest("/relances");
+
+        setRelances(
+          response.data.map((item) => ({
+            ...item,
+            factureId: Number(item.facture_id),
+            dateRelance: item.date_relance,
+          }))
+        );
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    chargerRelances();
+  }, [utilisateurConnecte]);
+
+  useEffect(() => {
+  if (!utilisateurConnecte) {
+    setNotifications([]);
+    return;
+  }
+
+  async function chargerNotifications() {
+    try {
+      const response = await apiRequest("/notifications");
+
+      setNotifications(
+        response.data.map((item) => ({
+          ...item,
+          clientId: item.client_id,
+          factureId: item.facture_id,
+          date: item.created_at
+            ? new Date(item.created_at).toLocaleString("fr-FR")
+            : "",
+        }))
+      );
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  chargerNotifications();
+}, [utilisateurConnecte]);
+
 useEffect(() => {
   if (!utilisateurConnecte) return;
 
@@ -347,23 +401,9 @@ useEffect(() => {
     return () => clearTimeout(minuteur);
   }, [toast]);
 
-  function ajouterNotification(titre, message, clientId = null) {
-    const nouvelleNotification = {
-      id: Date.now() + Math.random(),
-      titre,
-      message,
-      clientId,
-      date: new Date().toLocaleString("fr-FR"),
-      lue: false,
-    };
-
-    setNotifications((anciennes) => [
-      nouvelleNotification,
-      ...anciennes,
-    ]);
-
-    afficherToast(message);
-  }
+ function ajouterNotification(titre, message, clientId = null) {
+  afficherToast(message);
+}
 
   // RAPPELS AUTOMATIQUES DES ÉCHÉANCES
   // Ces rappels apparaissent dans la cloche, sans afficher de toast.
@@ -450,25 +490,48 @@ useEffect(() => {
     }
   }, [factures, paiements]);
 
-  function marquerCommeLue(id) {
-    setNotifications((anciennes) =>
-      anciennes.map((notification) =>
-        notification.id === id
-          ? { ...notification, lue: true }
-          : notification
-      )
-    );
+  async function marquerCommeLue(id) {
+    try {
+      const response = await apiRequest(`/notifications/${id}/read`, {
+        method: "PATCH",
+      });
+
+      const item = response.data;
+
+      setNotifications((anciennes) =>
+        anciennes.map((notification) =>
+          String(notification.id) === String(id)
+            ? {
+                ...notification,
+                ...item,
+                clientId: item.client_id,
+                factureId: item.facture_id,
+                lue: item.lue,
+              }
+            : notification
+        )
+      );
+    } catch (error) {
+      alert(error.message);
+    }
   }
 
-  function marquerToutesCommeLues() {
-    setNotifications((anciennes) =>
-      anciennes.map((notification) => ({
-        ...notification,
-        lue: true,
-      }))
-    );
-  }
+  async function marquerToutesCommeLues() {
+    try {
+      await apiRequest("/notifications/read-all", {
+        method: "POST",
+      });
 
+      setNotifications((anciennes) =>
+        anciennes.map((notification) => ({
+          ...notification,
+          lue: true,
+        }))
+      );
+    } catch (error) {
+      alert(error.message);
+    }
+  }
   // SAUVEGARDE DES COMPTES
 
   useEffect(() => {
@@ -1628,6 +1691,142 @@ async function ajouterAdministrateur(nouveauCompte) {
     }
   }
 
+  async function ajouterRelance(relance) {
+    const facture = factures.find(
+      (item) => String(item.id) === String(relance.factureId)
+    );
+
+    if (!facture) {
+      alert("Facture introuvable.");
+      return;
+    }
+
+    if (!autoriserModificationClient(facture.clientId)) return;
+
+    try {
+      const response = await apiRequest("/relances", {
+        method: "POST",
+        body: JSON.stringify({
+          facture_id: relance.factureId,
+          date_relance: relance.dateRelance,
+          statut: "En attente",
+        }),
+      });
+
+      const item = response.data;
+
+      const nouvelleRelance = {
+        ...item,
+        factureId: Number(item.facture_id),
+        dateRelance: item.date_relance,
+      };
+
+      setRelances((anciennes) => [
+        ...anciennes,
+        nouvelleRelance,
+      ]);
+
+      alert("Relance enregistrée avec succès !");
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+
+  async function modifierRelance(id, nouveauStatut) {
+  const relance = relances.find(
+    (item) => String(item.id) === String(id)
+  );
+
+  if (!relance) {
+    alert("Relance introuvable.");
+    return;
+  }
+
+  const facture = factures.find(
+    (item) => String(item.id) === String(relance.factureId)
+  );
+
+  if (!facture) {
+    alert("Facture introuvable.");
+    return;
+  }
+
+  if (!autoriserModificationClient(facture.clientId)) return;
+
+  try {
+    const response = await apiRequest(`/relances/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        statut: nouveauStatut,
+      }),
+    });
+
+    const item = response.data;
+
+    setRelances((anciennes) =>
+      anciennes.map((ancienne) =>
+        String(ancienne.id) === String(id)
+          ? {
+              ...ancienne,
+              ...item,
+              factureId: Number(item.facture_id),
+              dateRelance: item.date_relance,
+            }
+          : ancienne
+      )
+    );
+
+    alert("Statut de la relance modifié avec succès !");
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function supprimerRelance(id) {
+  const relance = relances.find(
+    (item) => String(item.id) === String(id)
+  );
+
+  if (!relance) {
+    alert("Relance introuvable.");
+    return;
+  }
+
+  const facture = factures.find(
+    (item) => String(item.id) === String(relance.factureId)
+  );
+
+  if (!facture) {
+    alert("Facture introuvable.");
+    return;
+  }
+
+  if (!autoriserModificationClient(facture.clientId)) return;
+
+  const confirmation = window.confirm(
+    "Voulez-vous vraiment supprimer cette relance ?"
+  );
+
+  if (!confirmation) return;
+
+  try {
+    await apiRequest(`/relances/${id}`, {
+      method: "DELETE",
+    });
+
+    setRelances((anciennes) =>
+      anciennes.filter(
+        (ancienne) => String(ancienne.id) !== String(id)
+      )
+    );
+
+    alert("Relance supprimée avec succès !");
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
 async function modifierPaiement(id, donnees) {
   const paiement = paiements.find(
     (item) => String(item.id) === String(id)
@@ -1820,6 +2019,10 @@ async function modifierPaiement(id, donnees) {
             clients={clientsVisibles}
             paiements={paiementsVisibles}
             lectureSeule={estAdministrateur}
+            onAjouterRelance={ajouterRelance}
+            onModifierRelance={modifierRelance}
+            onSupprimerRelance={supprimerRelance}
+            relances={relances}
           />
         );
 

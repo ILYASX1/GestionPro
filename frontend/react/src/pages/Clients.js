@@ -100,7 +100,6 @@ function Clients({
     });
 
     reinitialiserFormulaire();
-    alert("Client modifié avec succès.");
   }
 
   function gererAttribution(client, nouvelGestionnaireId) {

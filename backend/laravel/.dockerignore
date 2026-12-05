@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.git
+.codex
+vendor
+node_modules
+storage/logs
+bootstrap/cache/*.php
+docker-compose.yml
+Dockerfile

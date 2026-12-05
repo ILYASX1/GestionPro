@@ -38,7 +38,7 @@ const administrateurs = gestionnaires;
 
     if (administrateurEnCours === null) {
       if (motDePasse.length < 6) {
-        alert("Le mot de passe doit contenir au moins 6 caractères.");
+        alert("Le mot de passe doit contenir au moins 8 caractères.");
         return;
       }
 
@@ -55,7 +55,7 @@ const administrateurs = gestionnaires;
 
       if (motDePasse.trim() !== "") {
         if (motDePasse.length < 6) {
-          alert("Le mot de passe doit contenir au moins 6 caractères.");
+          alert("Le mot de passe doit contenir au moins 8 caractères.");
           return;
         }
 
@@ -193,7 +193,7 @@ const administrateurs = gestionnaires;
             placeholder={
               administrateurEnCours
                 ? "Laisser vide pour conserver le mot de passe"
-                : "6 caractères minimum"
+                : "8 caractères minimum"
             }
             minLength={6}
             required={!administrateurEnCours}
